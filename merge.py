@@ -1,19 +1,19 @@
 import os
 
+from output_files import HEADER, TEMP_PREFIX, atomic_output
+
 
 directory = "./output"
 
-header = 'doi\tauth_number\teth_count\tsex_count\tsup\tmen\tcon\ttot\n'
-
-with open("merged.tsv", "w") as m:
-    m.write(header)
-
-for file in os.listdir(directory):
-    print(file)
-    with open("./output/" + file) as f:
-        data = f.readlines()
-        with open("merged.tsv", "a") as m:
-            for i, datum in enumerate(data):
-                if i == 0:
+with atomic_output("merged.tsv") as merged:
+    merged.write(HEADER)
+    for file in os.listdir(directory):
+        if file.startswith(TEMP_PREFIX):
+            continue
+        print(file)
+        with open(os.path.join(directory, file), encoding='utf8') as source:
+            next(source, None)
+            for datum in source:
+                if datum == HEADER or datum == '\n':
                     continue
-                m.write(datum)
+                merged.write(datum)

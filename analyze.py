@@ -7,6 +7,8 @@ import time
 from multiprocessing import Pool
 import random
 
+from output_files import HEADER, atomic_output
+
 
 def divide_chunks(l, n):
     for i in range(0, len(l), n):
@@ -46,9 +48,6 @@ def process_multiple(files):
 
 
 def process(file):
-    with open('output/' + file, 'a') as o:
-        o.write('doi\tauth_number\teth_count\tsex_count\tsup\tmen\tcon\ttot\n')
-
     start = time.time()
     print("Processing " + file)
     with open("/mnt/c/Users/sean/Documents/author_tallies/" + file, encoding="utf8") as f:
@@ -62,6 +61,17 @@ def process(file):
 
     eth_df = pred_wiki_name(author_df,'last', 'first', conf_int=0.9)
 
+    with atomic_output('output/' + file) as output:
+        output.write(HEADER)
+        write_summary(eth_df, output)
+
+    os.remove("/mnt/c/Users/sean/Documents/author_tallies/" + file)
+
+    end = time.time()
+    print(end-start)
+
+
+def write_summary(eth_df, output):
     unique_dois = eth_df['doi'].unique()
 
     for unique_doi in unique_dois:
@@ -99,13 +109,7 @@ def process(file):
                             str(record['sup']) + '\t' + str(record['men']) + '\t' +
                             str(record['con']) + '\t' + str(record['tot']) + '\n')
 
-        with open('output/' + file, 'a') as o:
-            o.write(write_record)
-        
-    os.remove("/mnt/c/Users/sean/Documents/author_tallies/" + file)
-
-    end = time.time()
-    print(end-start)
+        output.write(write_record)
 
 dir_list = []
 
