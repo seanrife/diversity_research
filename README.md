@@ -1,1 +1,87 @@
 # diversity_research
+
+## WGND given-name pilot
+
+`data/wgnd.parquet` has 5,016,972 rows with `name`, `code`, `gender`, `wgt`, `nobs`, and `src`. Its schema and row count match the WGND 2.0 source-level table. Harvard Dataverse lists release 1.1 under CC0 1.0. The local Parquet SHA-256 is `5b77ba64689dee810fa5675f4ad82900623d690432740bb8929f3949590d7723`. The conversion history of this Parquet file has yet to be verified. [WGND 2.0 dataset](https://doi.org/10.7910/DVN/MSEGSJ)
+
+`data/citations.parquet` has 69,851,862 rows in 578 row groups. `authors` is a string containing a JSON array in the sampled rows. Its author objects contain `given`, `family`, `orcid`, and `affiliation`. The pilot uses `given`. The file lacks a field classification or a structured author-country field. The pilot records its file size and row count from metadata and leaves the full citation-file checksum uncomputed.
+
+### Pilot matching rules
+
+1. Normalize given names and WGND keys with Unicode NFC, case folding, and collapsed whitespace. Keep accents, punctuation, and hyphens. Treat leading Latin initials such as `J.`, `J.P.`, and `J.-P.` as unresolved.
+2. Try the full given name. If the full name has no lookup entry, try its first whitespace-separated token. Keep the full-name result when it is ambiguous or WGND marks it `?`.
+3. Pool distinct codes across sources and countries. An exclusively `M` or `F` key yields a `male` or `female` name association. A `?`-only key is unresolved, and any combination of codes is ambiguous. This pilot leaves `wgt` and `nobs` in the source table. The source weights describe frequencies within source and geography. [WGND variable definitions](https://www.wipo.int/edocs/pubdocs/en/wipo_pub_econstat_wp_64.pdf#page=9)
+
+The optional private output contains one row per observed author position, keyed by the stored `doi` and the zero-based `author_index` within that paper's `authors` array. The key survives reordering of the citation rows as long as each paper retains its author order. The pilot stops before writing output if any sampled paper has a blank, missing, or repeated DOI. The duplicate check ignores case and surrounding whitespace, and the output preserves the DOI as stored for joins. Rows with missing or empty author lists are counted in the audit. The sampling frame includes rows with zero citations.
+
+`match_method` and `wgnd_codes` record the lookup outcome. `association` is null for unresolved cases, and `status` records the reason. The source file retains the original names and WGND retains the code, source, and weight evidence.
+
+### Reproduce
+
+Run the commands from the repository root. Both scripts accept `--citations` and `--wgnd` for alternate input paths.
+
+```sh
+poetry run python -B -m unittest -v test_wgnd
+poetry run python -B main.py --seed 20261206 --row-groups 8 --rows-per-group 256
+mkdir -p -m 700 output/wgnd
+poetry run python -B main.py --output output/wgnd/pilot_by_doi.parquet
+```
+
+The third and fourth commands create an optional author-level result in a Git-ignored directory. The output is readable and writable by its owner and the program protects an existing destination from overwrite. Keep author-level results private. The program prints aggregate audit counts and stores those counts and the run configuration in the output metadata.
+
+### Pilot results
+
+A read-only scan of the `doi` column verified 69,851,862 distinct, nonblank DOIs across all 69,851,862 rows. The scan compared complete values after ASCII lowercasing and trimming surrounding whitespace. All stored values survived that normalization unchanged.
+
+The run sampled 256 rows from each of eight randomly selected row groups, for 2,048 citation rows. Fifteen rows had empty author lists. The remaining 2,033 rows yielded 10,332 author positions and 10,332 unique output keys. The sample contained no repeated or missing DOIs and no rows with `total == 0`. Runtime was about 2.8 seconds before writing the optional output, including 1.8 seconds for the lookup, using Python 3.15.2 and PyArrow 26.0.1.
+
+| Result | Author positions | Share |
+| --- | ---: | ---: |
+| Male association | 1,252 | 12.12% |
+| Female association | 622 | 6.02% |
+| Conflicting WGND codes | 4,507 | 43.62% |
+| Leading initials | 2,887 | 27.94% |
+| No WGND match | 834 | 8.07% |
+| WGND `?` only | 168 | 1.63% |
+| Missing given name | 62 | 0.60% |
+
+Of the 1,874 classifications, 1,617 came from full-name matches and 257 from first-token matches. Among the ambiguous positions, 4,256 had both `M` and `F` evidence. Coverage is 18.14% for this row-group sample. The pilot measures lookup yield and leaves classification accuracy unvalidated.
+
+## Full WGND association dataset
+
+```sh
+mkdir -p -m 700 output/wgnd
+poetry run python -B full_wgnd.py --workers 9 --output output/wgnd/full_by_doi
+```
+
+The full run applies the pilot's matching rules to every citation row and keeps the DOI and zero-based author position key. It reads bounded batches and writes one Parquet part per source row group. The run uses GNU `sort` to verify DOI uniqueness across all row groups, reconciles the citation and author counts, and publishes the complete directory after those checks pass. Its private `_audit.json` records input checksums, versions, runtime, payload coverage, and lookup results. Keep the directory in the Git-ignored output location.
+
+Pass the directory to PyArrow to query its parts as a single dataset.
+
+```python
+import pyarrow.dataset as ds
+
+associations = ds.dataset("output/wgnd/full_by_doi", format="parquet")
+```
+
+The completed run processed all 69,851,862 citation rows in about 5 minutes and 28 seconds. It wrote 301,482,709 author positions. The 542,202 papers with empty author lists are counted in the audit and contribute zero author positions. The run assigned 61,303,510 name associations (20.33%), including 41,569,507 male and 19,734,003 female associations. The other 240,179,199 positions retained their unresolved statuses.
+
+## Citations with paper-level WGND summaries
+
+```sh
+poetry run python -B merge_wgnd.py --workers 8
+```
+
+The merge writes `output/wgnd/citations_with_wgnd.parquet` as a single private Parquet file with `author_count` included. It preserves all source citation columns and rows and joins each paper to the author positions from its DOI. The citation checksum must match the source recorded in the full association audit.
+
+| New column | Meaning |
+| --- | --- |
+| `male_count` | Number of author positions with a male name association |
+| `female_count` | Number of author positions with a female name association |
+| `female_first_author` | `true` for a female association at position zero, `false` for a male association, and null for an unresolved or absent first author |
+| `female_last_author` | The same flag for the final author position |
+| `author_count` | Number of entries in the original citation row's `authors` JSON array, including unresolved author positions |
+
+For single-author papers, both flags describe the same position. An empty `authors` array gives `author_count` of zero, and a missing or malformed payload gives null. The merge checks each DOI's JSON array length against the number of WGND author positions. Papers without author positions have zero male and female counts and null flags. The Parquet footer key `wgnd_merge_audit` contains the input checksums, paper and author totals, and counts of true, false, and null values for each flag.
+
+The merged file contains 69,851,862 paper rows. Its `author_count` sums to 301,482,709, with 542,202 empty arrays and zero missing counts. The first-author flag is true for 4,697,893 papers, false for 9,331,279, and null for 55,822,690. The last-author flag is true for 3,385,760 papers, false for 10,227,121, and null for 56,238,981.
