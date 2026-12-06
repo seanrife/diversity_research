@@ -8,6 +8,7 @@ import os
 import sys
 import time
 from collections import Counter
+from collections.abc import Iterable
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -20,13 +21,13 @@ import pyarrow.parquet as pq
 from lib import decode_authors
 
 
-_SUMMARY_FIELDS = (
+_SUMMARY_SCHEMA = pa.schema([
     pa.field("male_count", pa.int64(), nullable=False),
     pa.field("female_count", pa.int64(), nullable=False),
     pa.field("female_first_author", pa.bool_()),
     pa.field("female_last_author", pa.bool_()),
     pa.field("author_count", pa.int64()),
-)
+])
 _AUDIT_KEY = "wgnd_merge_audit"
 
 
@@ -62,15 +63,22 @@ def summarize_group(papers: pa.Table, authors: pa.Table, source_counts: pa.Array
     if indices.null_count:
         raise ValueError("An author index is missing.")
     indices = indices.to_numpy()
-    first = np.ones(len(indices), dtype=bool)
-    last = np.ones(len(indices), dtype=bool)
+    is_first_author = np.ones(len(indices), dtype=bool)
+    is_last_author = np.ones(len(indices), dtype=bool)
     changed_paper = paper_indices[1:] != paper_indices[:-1]
-    first[1:] = changed_paper
-    last[:-1] = changed_paper
-    if (np.any(paper_indices[1:] < paper_indices[:-1])
-            or np.any(indices[first] != 0)
-            or np.any(indices[1:][~changed_paper] != indices[:-1][~changed_paper] + 1)):
-        raise ValueError("Expected consecutive author positions in source DOI order.")
+    is_first_author[1:] = changed_paper
+    is_last_author[:-1] = changed_paper
+
+    out_of_order_dois = np.any(paper_indices[1:] < paper_indices[:-1])
+    if out_of_order_dois:
+        raise ValueError("Expected author positions in source DOI order.")
+    nonzero_start = np.any(indices[is_first_author] != 0)
+    if nonzero_start:
+        raise ValueError("Expected the first author position for each DOI to start at zero.")
+    same_paper = ~changed_paper
+    nonconsecutive_positions = np.any(indices[1:][same_paper] != indices[:-1][same_paper] + 1)
+    if nonconsecutive_positions:
+        raise ValueError("Expected consecutive author positions within each DOI.")
 
     position_counts = np.bincount(paper_indices, minlength=paper_count)
     if not np.array_equal(position_counts, pc.fill_null(source_counts, 0).to_numpy()):
@@ -87,26 +95,50 @@ def summarize_group(papers: pa.Table, authors: pa.Table, source_counts: pa.Array
     female_count = np.bincount(paper_indices[female], minlength=paper_count)
     stats = Counter({
         "citation_rows": paper_count,
-        "papers_with_author_positions": int(first.sum()),
+        "papers_with_author_positions": int(is_first_author.sum()),
         "author_positions": authors.num_rows,
         "source_author_total": pc.sum(source_counts).as_py() or 0,
         "null_author_counts": source_counts.null_count,
         "male_associations": int(male_count.sum()),
         "female_associations": int(female_count.sum()),
     })
-    merged = papers.append_column(_SUMMARY_FIELDS[0], pa.array(male_count, type=pa.int64()))
-    merged = merged.append_column(_SUMMARY_FIELDS[1], pa.array(female_count, type=pa.int64()))
+    merged = papers.append_column(_SUMMARY_SCHEMA.field("male_count"), pa.array(male_count, type=pa.int64()))
+    merged = merged.append_column(_SUMMARY_SCHEMA.field("female_count"), pa.array(female_count, type=pa.int64()))
 
-    for field, edge in zip(_SUMMARY_FIELDS[2:4], (first, last), strict=True):
+    edge_columns = (("female_first_author", is_first_author), ("female_last_author", is_last_author))
+    for name, edge in edge_columns:
         values = np.zeros(paper_count, dtype=bool)
         absent = np.ones(paper_count, dtype=bool)
         values[paper_indices[edge]] = female[edge]
         absent[paper_indices[edge]] = unresolved[edge]
-        merged = merged.append_column(field, pa.array(values, mask=absent))
-        stats[f"{field.name}_true"] = int(values.sum())
-        stats[f"{field.name}_false"] = int((~values & ~absent).sum())
-        stats[f"{field.name}_null"] = int(absent.sum())
-    return merged.append_column(_SUMMARY_FIELDS[4], source_counts), stats
+        merged = merged.append_column(_SUMMARY_SCHEMA.field(name), pa.array(values, mask=absent))
+        stats[f"{name}_true"] = int(values.sum())
+        stats[f"{name}_false"] = int((~values & ~absent).sum())
+        stats[f"{name}_null"] = int(absent.sum())
+    return merged.append_column(_SUMMARY_SCHEMA.field("author_count"), source_counts), stats
+
+
+def _write_merged_groups(
+    source: pq.ParquetFile,
+    associations: Path,
+    counts_by_group: Iterable[pa.Array],
+    writer: pq.ParquetWriter,
+) -> Counter[str]:
+    """Merge each citation row group with its corresponding association part."""
+    stats = Counter()
+    groups = source.num_row_groups
+    for group, source_counts in enumerate(counts_by_group):
+        papers = source.read_row_group(group)
+        part = associations / f"part-{group:05d}.parquet"
+        with pq.ParquetFile(part) as author_file:
+            authors = author_file.read(columns=["doi", "author_index", "association"])
+        merged, group_stats = summarize_group(papers, authors, source_counts)
+        writer.write_table(merged, row_group_size=max(1, merged.num_rows))
+        stats.update(group_stats)
+        if (group + 1) % 48 == 0 or group + 1 == groups:
+            print(f"Merged {group + 1:,}/{groups:,} citation row groups, "
+                  f"{stats['citation_rows']:,} DOIs", file=sys.stderr, flush=True)
+    return stats
 
 
 def merge_citations(citations: Path, associations: Path, output: Path, workers: int = 4) -> dict:
@@ -122,7 +154,6 @@ def merge_citations(citations: Path, associations: Path, output: Path, workers: 
     if citation_hash != upstream["citations_sha256"]:
         raise ValueError("The citation file differs from the source used for WGND classification.")
 
-    stats = Counter()
     with pq.ParquetFile(citations) as source:
         rows = source.metadata.num_rows
         groups = source.num_row_groups
@@ -131,7 +162,7 @@ def merge_citations(citations: Path, associations: Path, output: Path, workers: 
         if upstream["source_row_groups"] != groups or len(list(associations.glob("part-*.parquet"))) != groups:
             raise ValueError("Expected one association part per citation row group.")
         schema = source.schema_arrow
-        for field in _SUMMARY_FIELDS:
+        for field in _SUMMARY_SCHEMA:
             if field.name in schema.names:
                 raise ValueError(f"Summary column already exists: {field.name}")
             schema = schema.append(field)
@@ -142,17 +173,8 @@ def merge_citations(citations: Path, associations: Path, output: Path, workers: 
                                     initializer=_init_count_worker, initargs=(citations,)) as pool,
                 pq.ParquetWriter(temporary, schema, compression="snappy") as writer,
             ):
-                for group, source_counts in enumerate(pool.map(_read_source_author_counts, range(groups))):
-                    papers = source.read_row_group(group)
-                    part = associations / f"part-{group:05d}.parquet"
-                    with pq.ParquetFile(part) as author_file:
-                        authors = author_file.read(columns=["doi", "author_index", "association"])
-                    merged, group_stats = summarize_group(papers, authors, source_counts)
-                    writer.write_table(merged, row_group_size=max(1, merged.num_rows))
-                    stats.update(group_stats)
-                    if (group + 1) % 48 == 0 or group + 1 == groups:
-                        print(f"Merged {group + 1:,}/{groups:,} citation row groups, "
-                              f"{stats['citation_rows']:,} DOIs", file=sys.stderr, flush=True)
+                counts_by_group = pool.map(_read_source_author_counts, range(groups))
+                stats = _write_merged_groups(source, associations, counts_by_group, writer)
 
                 payload_counts = upstream["author_payload_counts"]
                 authors_present = payload_counts.get("authors_present", 0)

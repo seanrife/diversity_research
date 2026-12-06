@@ -70,6 +70,7 @@ class WGNDMergeTests(unittest.TestCase):
         papers = pa.table({"doi": ["a", "b"]})
         cases = [
             (["x"], [0], "absent"),
+            (["a"], [1], "start at zero"),
             (["a", "a"], [0, 0], "consecutive"),
             (["a", "a"], [0, 2], "consecutive"),
             (["b", "a"], [0, 0], "source DOI order"),

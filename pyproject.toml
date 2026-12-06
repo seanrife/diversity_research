@@ -8,6 +8,9 @@ readme = "README.md"
 [tool.poetry.dependencies]
 python = "^3.12"
 pyarrow = "^26.0.1"
+pandas = "^3.1.2"
+requests = "^2.34.2"
+unidecode = "^1.4.0"
 numpy = "^2.5.5"
 
 
