@@ -1,12 +1,16 @@
-"""Offline WGND lookups for given names in the citations author payload."""
+"""Shared offline name lookup and citation pilot utilities."""
 
 import json
+import random
 import re
 import unicodedata
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import pyarrow as pa
+import pyarrow.parquet as pq
 from pyarrow.parquet import ParquetFile
 
 
@@ -74,6 +78,30 @@ def decode_authors(raw: str | None) -> tuple[str, list]:
     if not authors:
         return "empty_authors", []
     return "authors_present", authors
+
+
+def sample_citation_row_groups(
+    source: ParquetFile, group_count: int, rows_per_group: int, seed: int,
+    columns: list[str] | None = None,
+) -> Iterator[tuple[int, pa.Table]]:
+    """Sample nonempty groups and rows within each group, retaining source order."""
+    if group_count < 1 or rows_per_group < 1:
+        raise ValueError("Group count and rows per group must be positive")
+    rng = random.Random(seed)
+    sizes = [source.metadata.row_group(group).num_rows for group in range(source.num_row_groups)]
+    nonempty_groups = [group for group, size in enumerate(sizes) if size > 0]
+    groups = sorted(rng.sample(nonempty_groups, min(group_count, len(nonempty_groups))))
+    for group in groups:
+        offsets = sorted(rng.sample(range(sizes[group]), min(rows_per_group, sizes[group])))
+        yield group, source.read_row_group(group, columns=columns).take(offsets)
+
+
+def write_private_parquet(path: Path, table: pa.Table) -> None:
+    """Publish a completed owner-only Parquet file without overwriting a destination."""
+    with NamedTemporaryFile(dir=path.parent, delete_on_close=False) as temporary:
+        pq.write_table(table, temporary)
+        temporary.close()
+        path.hardlink_to(temporary.name)
 
 
 def load_wgnd_lookup(path: Path, candidates: set[str] | None = None) -> dict[str, frozenset[str]]:

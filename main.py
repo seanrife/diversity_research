@@ -3,19 +3,18 @@
 import argparse
 import hashlib
 import json
-import random
 import sys
 import time
 import unicodedata
 from collections import Counter
 from itertools import chain
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from lib import ASSOCIATION_SCHEMA, classify_name, decode_authors, given_name_query, load_wgnd_lookup
+from lib import (ASSOCIATION_SCHEMA, classify_name, decode_authors, given_name_query, load_wgnd_lookup,
+                 sample_citation_row_groups, write_private_parquet)
 
 
 def run_pilot(
@@ -29,26 +28,20 @@ def run_pilot(
         raise ValueError("Group count and rows per group must be positive")
 
     started = time.perf_counter()
-    rng = random.Random(seed)
     author_queries = []
     payload_counts = Counter()
     seen_dois = set()
     missing_dois = duplicate_doi_rows = zero_total_rows = 0
+    groups = []
 
     with pq.ParquetFile(citations_path) as citations:
         file_row_count = citations.metadata.num_rows
-        group_sizes = [
-            citations.metadata.row_group(index).num_rows
-            for index in range(citations.num_row_groups)
-        ]
-        nonempty_groups = [group for group, size in enumerate(group_sizes) if size > 0]
-        groups = sorted(rng.sample(nonempty_groups, min(group_count, len(nonempty_groups))))
-
-        for group in groups:
-            sample_size = min(rows_per_group, group_sizes[group])
-            offsets = sorted(rng.sample(range(group_sizes[group]), sample_size))
-            table = citations.read_row_group(group, columns=["doi", "authors", "total"])
-            for row in table.take(offsets).to_pylist():
+        file_group_count = citations.num_row_groups
+        for group, table in sample_citation_row_groups(
+            citations, group_count, rows_per_group, seed, columns=["doi", "authors", "total"]
+        ):
+            groups.append(group)
+            for row in table.to_pylist():
                 doi = row["doi"]
                 doi_key = (doi or "").strip().lower()
                 if not doi_key:
@@ -104,7 +97,7 @@ def run_pilot(
         "citations_file": citations_path.name,
         "citations_size_bytes": citations_path.stat().st_size,
         "citation_rows_in_file": file_row_count,
-        "row_group_count_in_file": len(group_sizes),
+        "row_group_count_in_file": file_group_count,
         "wgnd_file": wgnd_path.name,
         "wgnd_sha256": wgnd_sha256,
         "python_version": sys.version.split()[0],
@@ -133,11 +126,7 @@ def run_pilot(
 
 def write_results(path: Path, results: pa.Table, audit: dict) -> None:
     results = results.replace_schema_metadata({"wgnd_pilot_audit": json.dumps(audit, sort_keys=True)})
-    with NamedTemporaryFile(dir=path.parent, delete_on_close=False) as temporary:
-        pq.write_table(results, temporary)
-        temporary.close()
-        # Publish the private file only after it is complete. Preserve existing files.
-        path.hardlink_to(temporary.name)
+    write_private_parquet(path, results)
 
 
 def main() -> None:

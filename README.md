@@ -85,3 +85,66 @@ The merge writes `output/wgnd/citations_with_wgnd.parquet` as a single private P
 For single-author papers, both flags describe the same position. An empty `authors` array gives `author_count` of zero, and a missing or malformed payload gives null. The merge checks each DOI's JSON array length against the number of WGND author positions. Papers without author positions have zero male and female counts and null flags. The Parquet footer key `wgnd_merge_audit` contains the input checksums, paper and author totals, and counts of true, false, and null values for each flag.
 
 The merged file contains 69,851,862 paper rows. Its `author_count` sums to 301,482,709, with 542,202 empty arrays and zero missing counts. The first-author flag is true for 4,697,893 papers, false for 9,331,279, and null for 55,822,690. The last-author flag is true for 3,385,760 papers, false for 10,227,121, and null for 56,238,981.
+
+## Ethnea name-association pilot
+
+`data/genni_ethnea.parquet` has 9,300,182 rows and 12 row groups. Its ten columns and row count match the published Genni + Ethnea for Author-ity 2009 dataset, version 1 (2018), listed under CC BY. The local Parquet conversion history remains unverified. Its SHA-256 is `96b6f1569d099eaf710ff969c6265a15ebe9f9fe912df85a57e9571233ed86d6`. The pilot reads the string columns `firstname`, `lastname`, and `Ethnea`. The `prop` column belongs to EthnicSeer, a different source prediction. [Illinois Data Bank dataset](https://doi.org/10.13012/B2IDB-9087546_V1)
+
+### Pilot matching rules
+
+1. Match the full `given` and `family` pair to `firstname` and `lastname` after case folding, Unicode NFC normalization, and whitespace collapse. Preserve accents, hyphens, and compound names. Both name parts are required.
+2. When the exact pair has no entry and the entire given name is one Latin initial with a period, try the bare initial with the full family name. For example, try `J` after `J.`. An exact match takes precedence even when its association is unresolved.
+3. Collapse repeated dictionary rows to distinct codes per pair. Assign an association when all matching entries agree on one documented single code. Preserve conflicting codes, dual codes, and unresolved source codes such as `UNKNOWN`, `TOOSHORT`, and the observed `ERROR` as evidence with a null association.
+
+The optional private Parquet has one row per author position keyed by the stored DOI and zero-based `author_index`. It records the association, status, match method, and distinct source codes. The original names remain in the inputs. Blank, missing, and repeated paper DOIs stop the pilot. Empty and unusable author payloads are counted in the audit. Papers with zero classified citation statements remain eligible for sampling.
+
+### Reproduce
+
+```sh
+poetry run python -B -m unittest -v
+poetry run python -B ethnea_pilot.py --seed 20261206 --row-groups 8 --rows-per-group 256
+```
+
+The second command prints an aggregate audit. Use `--citations` and `--ethnea` to specify alternate inputs. To save a private result, create `output/ethnea` with mode 700 and add `--output output/ethnea/pilot_by_doi.parquet`. The script writes an owner-only file with the `ethnea_pilot_audit` footer and protects an existing destination from overwrite. Only the Ethnea input is hashed during the pilot.
+
+### Pilot results
+
+The run sampled the same eight row groups and 2,048 papers as the WGND pilot. Fifteen papers had empty author arrays. The remaining papers contributed 10,332 author positions, with matching DOI and author-position keys across both pilots. All 2,048 sampled DOIs were unique and nonblank. The sample contained zero papers with `total == 0`. The run took about 5.5 seconds with Python 3.15.2 and PyArrow 26.0.1.
+
+| Result | Author positions | Share |
+| --- | ---: | ---: |
+| Single Ethnea association | 2,727 | 26.39% |
+| Dual Ethnea code | 191 | 1.85% |
+| Ethnea `UNKNOWN` | 5 | 0.05% |
+| No dictionary match | 7,347 | 71.11% |
+| Missing given name | 62 | 0.60% |
+
+Of the 2,727 associations, 2,710 came from exact matches and 17 came from the initial fallback. The pilot estimates lookup coverage within this sample. Classification accuracy and suitability for paper-level analysis remain unvalidated. Country and field coverage could not be estimated from these files because affiliations are unstructured and the citation file lacks a field classification.
+
+## Citations with WGND and Ethnea summaries
+
+```sh
+poetry run python -B merge_ethnea.py --workers 9 --output ./output/citations_with_wgnd_ethnea.parquet
+```
+
+The full run applies the pilot lookup rules to every author position in the completed WGND paper file. The combined file preserves every existing column and paper row. It adds three columns.
+
+| New column | Meaning |
+| --- | --- |
+| `ethnea_counts` | Map from each single Ethnea association code to its count of author positions |
+| `ethnea_classified_count` | Number of author positions assigned a single Ethnea association |
+| `ethnea_ambiguous_count` | Number of author positions with a dual code or conflicting source codes |
+
+Subtract `ethnea_classified_count` from `author_count` to obtain the number of unresolved author positions, including ambiguous positions. An empty author array gives an empty map and zero counts. A missing or malformed author payload gives nulls. The full dictionary also contains the source marker `TOOSHORT-ERROR`, which is unresolved. The output retains the existing `wgnd_merge_audit` and adds `ethnea_merge_audit` with input checksums, versions, runtime, and aggregate counts by status and classified match method.
+
+The program verifies that the original citation checksum matches the WGND audit, compares every DOI to the original row in order, and checks each author array length against `author_count`. It publishes the complete file after the paper and author totals reconcile. The file is owner-only and Git-ignored.
+
+The completed run preserved 69,851,862 paper rows across 578 row groups and evaluated 301,482,709 author positions. It assigned 80,897,493 single associations (26.83%), including 418,372 from the initial fallback. There were 5,850,087 ambiguous positions, of which 5,850,084 had a dual code and three had conflicting codes. The merge took about five minutes with nine workers.
+
+## Minified diversity data
+
+```sh
+poetry run python -B minify_diversity.py
+```
+
+The script reads `output/citations_with_wgnd_ethnea.parquet` and writes `output/diversity_minified.parquet`. It drops `doi` and the raw `authors` payload while preserving all paper rows, citation measures, author counts, diversity summaries, and the two merge audits. The output is owner-only and Git-ignored.
