@@ -14,6 +14,8 @@ make check
 
 The tests create their own small Parquet inputs and run the pipeline through minification. They need no research data or database connection.
 
+The optional Ethnicolr pilot scores names with the Wikipedia/Wikidata full-name or surname model using pinned local weights. [Ethnicolr setup and pilot commands](docs/methods.md#ethnicolr-wikipediawikidata-pilot)
+
 ## Reproduce the research dataset
 
 Obtain the four input snapshots and place them under `data/`. See the access instructions and manifest for the expected files. Use `make verify-inputs` to check the schemas, row counts, and SHA-256 checksums without running the pipeline. [Data access](docs/data-access.md) · [Input manifest](config/inputs.toml)

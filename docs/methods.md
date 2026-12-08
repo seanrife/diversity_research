@@ -173,6 +173,35 @@ poetry run python -B -m diversity_research.minify_diversity \
   --output output/diversity_minified_with_fields.parquet
 ```
 
+## Ethnicolr Wikipedia/Wikidata pilot
+
+The pilot uses Ethnicolr 2.1.0 and the two 13-category models trained on Wikipedia/Wikidata biographies. The full-name model is the default. `--model wikipedia-surname` runs a separate surname-only comparison. The package labels describe name associations in its training and evaluation populations. The score distributions and reference prediction sets have no established calibration for this citation dataset. [Ethnicolr release](https://pypi.org/project/ethnicolr/2.1.0/) · [Model card and MIT license](https://huggingface.co/gojiberries/ethnicolr)
+
+Download the model weights once into the Git-ignored data directory. The revision below is pinned by Ethnicolr 2.1.0. The pilot verifies the weight's SHA-256, loads the vocabulary, ordered labels, and reference statistics from the locked package, and scores locally on CPU. No author data is sent to the host serving the weights.
+
+```sh
+mkdir -p -m 700 data/ethnicolr/wiki/lstm
+revision=0b89b64ea7b8ace75917ab3681e0358e08ed6a5c
+for weight in wiki_name_lstm_pt.pt wiki_ln_lstm_pt.pt; do
+  curl --fail --location --output "data/ethnicolr/wiki/lstm/$weight" \
+    "https://huggingface.co/gojiberries/ethnicolr/resolve/$revision/wiki/lstm/$weight"
+done
+```
+
+Run a bounded pilot on the same sampling schedule as WGND and Ethnea. Use `--citations output/citations_with_wgnd_ethnea_fields.parquet` to include coverage and ambiguity counts by topic when that file is available.
+
+```sh
+OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 poetry run python -B -m diversity_research.ethnicolr_pilot
+OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 poetry run python -B -m diversity_research.ethnicolr_pilot \
+  --model wikipedia-surname
+```
+
+The pilot normalizes Unicode to NFC and collapses whitespace while retaining punctuation and diacritics. The full-name model requires both name parts and leaves leading given-name initials unresolved. The surname model uses `family` alone. Each distinct model input is scored once. The pilot then restores one result per observed author position and preserves abstentions, including unsupported scripts and out-of-vocabulary inputs. Empty or unusable author lists are counted by paper in the audit.
+
+To save the private author-position results, create `output/ethnicolr/` and add `--output output/ethnicolr/full_name.parquet`. The owner-only file contains the original DOI key and author index, a status, the top model label and score, all 13 class scores, and the model's 90% reference prediction set. Unscored rows have null labels and scores. The footer records the input and sampling configuration, model revision, artifact hashes, and aggregate coverage. The number of labels in each prediction set describes uncertainty under the reference model.
+
+Both pilots sampled 2,048 papers and preserved 10,332 author positions. The full-name model scored 7,381 positions, with multiple labels in 6,590 reference sets. The surname model scored 10,298 positions, with multiple labels in 9,838 reference sets. In the physics subset, the full-name and surname models scored 188 and 1,732 of 1,733 positions, respectively. The aggregate audit reports coverage by topic, and the input schema lacks a structured affiliation country. Both pilots took about five seconds on CPU with two inference threads.
+
 ## Study design proposals
 
 A mature publication cohort, fixed citation windows, inclusion criteria for multi-author or original research papers, and models for citation counts and proportions are study design choices awaiting confirmation. The pipeline prepares data for evaluating those choices. In particular, the minified file's coverage filter changes the eligible population. Use the full enriched file and its denominator to quantify that selection before choosing an analysis population.
