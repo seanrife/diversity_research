@@ -147,4 +147,24 @@ The completed run preserved 69,851,862 paper rows across 578 row groups and eval
 poetry run python -B minify_diversity.py
 ```
 
-The script reads `output/citations_with_wgnd_ethnea.parquet` and writes `output/diversity_minified.parquet`. It drops `doi` and the raw `authors` payload while preserving all paper rows, citation measures, author counts, diversity summaries, and the two merge audits. The output is owner-only and Git-ignored.
+The script reads `output/citations_with_wgnd_ethnea.parquet` and writes `output/diversity_minified.parquet`. It keeps a paper if at least one of `male_count`, `female_count`, or `ethnea_classified_count` is positive. Papers with only zero or missing counts in those three columns are excluded, including papers with only ambiguous Ethnea associations. The command reports the number of input, retained, and excluded rows.
+
+The script drops `doi`, the raw `authors` payload, and the `ethnea_counts` map. It preserves the citation measures, author counts, and remaining diversity summaries for retained papers. The upstream merge audits still describe the full input. The output is owner-only and Git-ignored.
+
+## Citations with topics
+
+```sh
+poetry run python -B merge_fields.py
+```
+
+The script reads `data/fields.parquet` and `output/citations_with_wgnd_ethnea.parquet`, then writes `output/citations_with_wgnd_ethnea_fields.parquet`. It matches DOI strings exactly and selects the highest finite `score` among rows with a nonblank DOI and `display_name`. If topics share the maximum score, it selects the first `display_name` in lexicographic order. The selected values are written as `field` and `field_score`. Papers without a match have nulls for both.
+
+The join checks for duplicate citation DOI keys and preserves the citation row order and row groups. It writes local temporary Parquet partitions of the citation keys and topic rows under `output/` and removes them after the join. The output is owner-only and retains the upstream merge audits. Its `fields_merge_audit` records coverage, skipped topic rows, input checksums, and dependency versions.
+
+To include the topics in the minified dataset, point the minifier at the joined file.
+
+```sh
+poetry run python -B minify_diversity.py \
+  --input output/citations_with_wgnd_ethnea_fields.parquet \
+  --output output/diversity_minified_with_fields.parquet
+```

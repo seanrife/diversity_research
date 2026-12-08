@@ -1,1 +1,10 @@
+/data/fields.parquet
 /output/wgnd/
+/output/ethnea/
+/output/citations_with_wgnd_ethnea.parquet
+/output/.ethnea-*.parquet
+/output/citations_with_wgnd_ethnea_fields.parquet
+/output/.field-join-*/
+/output/.fields-*.parquet
+/output/diversity_minified*.parquet
+/output/.diversity-minified-*.parquet
