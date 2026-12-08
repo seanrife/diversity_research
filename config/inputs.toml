@@ -1,0 +1,43 @@
+[inputs.citations]
+path = "data/citations.parquet"
+sha256 = "6fc3a4c2b6aae1d79cd775d61283f49eb503c85a3cb61650f34ae490de37780a"
+rows = 69851862
+row_groups = 578
+schema = { doi = "string", authors = "string", year = "int64", supporting = "int64", contradicting = "int64", mentioning = "int64", total = "int64" }
+source = "Project citation export"
+snapshot = "Exact local Parquet identified by checksum. Export date and query are unverified."
+access = "Request authorized access from the project data custodian."
+license = "Redistribution terms unverified. Contains author names and associated metadata."
+
+[inputs.wgnd]
+path = "data/wgnd.parquet"
+sha256 = "5b77ba64689dee810fa5675f4ad82900623d690432740bb8929f3949590d7723"
+rows = 5016972
+row_groups = 7
+schema = { name = "string", code = "string", gender = "string", wgt = "double", nobs = "double", src = "string" }
+source = "https://doi.org/10.7910/DVN/MSEGSJ"
+snapshot = "Matches the reported schema and row count of the WGND 2.0 source-level table. Harvard Dataverse release 1.1. Local conversion is unverified."
+access = "Public upstream release. Request the exact project Parquet or recover and verify the conversion."
+license = "CC0 1.0 for the upstream release."
+
+[inputs.ethnea]
+path = "data/genni_ethnea.parquet"
+sha256 = "96b6f1569d099eaf710ff969c6265a15ebe9f9fe912df85a57e9571233ed86d6"
+rows = 9300182
+row_groups = 12
+schema = { auid = "string", name = "string", EthnicSeer = "string", prop = "double", lastname = "string", firstname = "string", Ethnea = "string", Genni = "string", SexMac = "string", SSNgender = "string" }
+source = "https://doi.org/10.13012/B2IDB-9087546_V1"
+snapshot = "Matches the reported schema and row count of Genni + Ethnea for Author-ity 2009, version 1 (2018-04-19). Local conversion is unverified."
+access = "Public upstream release. Request the exact project Parquet or recover and verify the conversion."
+license = "CC BY for the upstream release."
+
+[inputs.fields]
+path = "data/fields.parquet"
+sha256 = "501d62869924771aeb30b2f2a0817446439d1232d8042e92225e2a9abe8a5dab"
+rows = 424109049
+row_groups = 615
+schema = { doi = "string", display_name = "string", score = "double" }
+source = "Project-supplied DOI topic export. Upstream provider is unverified."
+snapshot = "Exact local Parquet identified by checksum. Export date, source release, and export query are unverified."
+access = "Request authorized access from the project data custodian."
+license = "Redistribution terms unverified."

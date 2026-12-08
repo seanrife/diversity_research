@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from ethnea_pilot import run_pilot, write_results
+from diversity_research.ethnea_pilot import run_pilot, write_results
 
 
 class EthneaPilotTests(unittest.TestCase):

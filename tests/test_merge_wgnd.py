@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from merge_wgnd import count_source_authors, merge_citations, summarize_group
+from diversity_research.merge_wgnd import count_source_authors, merge_citations, summarize_group
 
 
 def author_positions(dois, indices, associations):

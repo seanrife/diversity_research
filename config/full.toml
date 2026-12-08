@@ -1,0 +1,12 @@
+[workers]
+full_wgnd = 9
+merge_wgnd = 8
+merge_ethnea = 9
+
+[minification]
+# Keep a paper if male_count, female_count, or ethnea_classified_count is positive.
+rule = "any_resolved_name_association"
+
+[expected]
+citation_rows = 69851862
+topic_matches = 69849481

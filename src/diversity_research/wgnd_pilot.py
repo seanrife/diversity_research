@@ -13,7 +13,7 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from lib import (ASSOCIATION_SCHEMA, classify_name, decode_authors, given_name_query, load_wgnd_lookup,
+from .lib import (ASSOCIATION_SCHEMA, classify_name, decode_authors, given_name_query, load_wgnd_lookup,
                  sample_citation_row_groups, write_private_parquet)
 
 

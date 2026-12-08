@@ -8,8 +8,8 @@ from tempfile import TemporaryDirectory
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from ethnea_pilot import run_pilot
-from merge_ethnea import AUDIT_KEY, merge_ethnea
+from diversity_research.ethnea_pilot import run_pilot
+from diversity_research.merge_ethnea import AUDIT_KEY, merge_ethnea
 
 
 class MergeEthneaTests(unittest.TestCase):

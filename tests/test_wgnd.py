@@ -7,9 +7,9 @@ from tempfile import TemporaryDirectory
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from full_wgnd import run_full, verify_dois
-from lib import classify_name, given_name_query, load_wgnd_lookup
-from main import run_pilot, write_results
+from diversity_research.full_wgnd import run_full, verify_dois
+from diversity_research.lib import classify_name, given_name_query, load_wgnd_lookup
+from diversity_research.wgnd_pilot import run_pilot, write_results
 
 
 class LookupTests(unittest.TestCase):

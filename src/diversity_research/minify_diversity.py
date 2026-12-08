@@ -10,6 +10,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 
+MINIFICATION_RULE = "any_resolved_name_association"
 _REMOVED_COLUMNS = {"doi", "authors", "ethnea_counts"}
 _ASSOCIATION_COUNTS = ("male_count", "female_count", "ethnea_classified_count")
 _REQUIRED_COLUMNS = {"doi", "authors", *_ASSOCIATION_COUNTS}

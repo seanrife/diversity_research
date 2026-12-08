@@ -14,7 +14,7 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from lib import decode_authors, normalize_name, sample_citation_row_groups, write_private_parquet
+from .lib import decode_authors, normalize_name, sample_citation_row_groups, write_private_parquet
 
 
 SOURCE_URL = "https://doi.org/10.13012/B2IDB-9087546_V1"

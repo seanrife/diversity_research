@@ -6,8 +6,8 @@ from tempfile import TemporaryDirectory
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from merge_fields import merge_fields
-from minify_diversity import minify_diversity
+from diversity_research.merge_fields import merge_fields
+from diversity_research.minify_diversity import minify_diversity
 
 
 class MergeFieldsTests(unittest.TestCase):

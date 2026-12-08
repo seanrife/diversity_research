@@ -18,7 +18,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from lib import decode_authors
+from .lib import decode_authors
 
 
 _SUMMARY_SCHEMA = pa.schema([

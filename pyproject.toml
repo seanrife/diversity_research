@@ -4,6 +4,7 @@ version = "0.1.0"
 description = ""
 authors = ["Sean Rife <srife@researchsolutions.com>"]
 readme = "README.md"
+packages = [{ include = "diversity_research", from = "src" }]
 
 [tool.poetry.dependencies]
 python = ">=3.13,<4.0"

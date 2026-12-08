@@ -16,11 +16,11 @@ from tempfile import NamedTemporaryFile
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from ethnea_pilot import (
+from .ethnea_pilot import (
     SOURCE_LICENSE, SOURCE_URL, SOURCE_VERSION, NameKey, classify_codes, iter_name_codes,
     name_key, undotted_initial, validate_code,
 )
-from lib import decode_authors
+from .lib import decode_authors
 
 
 SUMMARY_SCHEMA = pa.schema([

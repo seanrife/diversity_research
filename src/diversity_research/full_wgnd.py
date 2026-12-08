@@ -19,7 +19,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from lib import ASSOCIATION_SCHEMA, classify_name, decode_authors, given_name_query, load_wgnd_lookup, name_query
+from .lib import ASSOCIATION_SCHEMA, classify_name, decode_authors, given_name_query, load_wgnd_lookup, name_query
 
 
 def _sha256(path):
