@@ -38,8 +38,8 @@ class EthnicolrPilotTests(unittest.TestCase):
             }), citations, row_group_size=1)
 
             with patch("diversity_research.ethnicolr_pilot._score", return_value=(estimates, {})) as score:
-                results, audit = run_pilot(citations, root, 3, 1, 17)
-            score.assert_called_once_with([key, unsupported], "wikipedia-full-name", root)
+                results, audit = run_pilot(citations, root, 3, 1, 17, device="cuda")
+            score.assert_called_once_with([key, unsupported], "wikipedia-full-name", root, device="cuda")
             self.assertEqual(results["doi"].to_pylist(), ["10.1/a"] * 6)
             self.assertEqual(results["author_index"].to_pylist(), list(range(6)))
             self.assertEqual(results["status"].to_pylist(), [

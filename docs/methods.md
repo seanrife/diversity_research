@@ -177,7 +177,7 @@ poetry run python -B -m diversity_research.minify_diversity \
 
 The pilot uses Ethnicolr 2.1.0 and the two 13-category models trained on Wikipedia/Wikidata biographies. The full-name model is the default. `--model wikipedia-surname` runs a separate surname-only comparison. The package labels describe name associations in its training and evaluation populations. The score distributions and reference prediction sets have no established calibration for this citation dataset. [Ethnicolr release](https://pypi.org/project/ethnicolr/2.1.0/) · [Model card and MIT license](https://huggingface.co/gojiberries/ethnicolr)
 
-Download the model weights once into the Git-ignored data directory. The revision below is pinned by Ethnicolr 2.1.0. The pilot verifies the weight's SHA-256, loads the vocabulary, ordered labels, and reference statistics from the locked package, and scores locally on CPU. No author data is sent to the host serving the weights.
+Download the model weights once into the Git-ignored data directory. The revision below is pinned by Ethnicolr 2.1.0. The pilot verifies the weight's SHA-256, loads the vocabulary, ordered labels, and reference statistics from the locked package, and scores locally. Author data stays on the machine.
 
 ```sh
 mkdir -p -m 700 data/ethnicolr/wiki/lstm
@@ -196,11 +196,24 @@ OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 poetry run python -B -m diversity_research.e
   --model wikipedia-surname
 ```
 
+The default inference device is CPU. Use `--device cuda` when PyTorch can access a CUDA GPU. The audit records the selected device and, for CUDA, the GPU name and CUDA build version. On WSL, CUDA uses the NVIDIA driver supplied by Windows. If PyTorch loads a conflicting Linux NVIDIA library, put the matching WSL driver libraries first in `LD_LIBRARY_PATH` for the pilot command. [NVIDIA CUDA on WSL guide](https://docs.nvidia.com/cuda/wsl-user-guide/index.html)
+
 The pilot normalizes Unicode to NFC and collapses whitespace while retaining punctuation and diacritics. The full-name model requires both name parts and leaves leading given-name initials unresolved. The surname model uses `family` alone. Each distinct model input is scored once. The pilot then restores one result per observed author position and preserves abstentions, including unsupported scripts and out-of-vocabulary inputs. Empty or unusable author lists are counted by paper in the audit.
 
 To save the private author-position results, create `output/ethnicolr/` and add `--output output/ethnicolr/full_name.parquet`. The owner-only file contains the original DOI key and author index, a status, the top model label and score, all 13 class scores, and the model's 90% reference prediction set. Unscored rows have null labels and scores. The footer records the input and sampling configuration, model revision, artifact hashes, and aggregate coverage. The number of labels in each prediction set describes uncertainty under the reference model.
 
 Both pilots sampled 2,048 papers and preserved 10,332 author positions. The full-name model scored 7,381 positions, with multiple labels in 6,590 reference sets. The surname model scored 10,298 positions, with multiple labels in 9,838 reference sets. In the physics subset, the full-name and surname models scored 188 and 1,732 of 1,733 positions, respectively. The aggregate audit reports coverage by topic, and the input schema lacks a structured affiliation country. Both pilots took about five seconds on CPU with two inference threads.
+
+### Full Ethnicolr run
+
+Use the full-run command with the same local weights as the pilot. It reads `data/citations.parquet` by default and creates a new result directory. On WSL, launch it with the matching NVIDIA libraries on the command's library path if needed.
+
+```sh
+OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 poetry run python -B -m diversity_research.full_ethnicolr \
+  --device cuda --output output/ethnicolr/wikipedia-full-name
+```
+
+The command checks DOI uniqueness and hashes the input. It partitions model inputs on disk, scores each distinct normalized name once, and writes one row per observed `(doi, author_index)`. The result includes abstentions, top labels, all class scores, and reference prediction sets. Use the DOI and author index to join results to citations. Rows are grouped by name bucket on disk. The completed directory contains the owner-only Parquet shards and `_audit.json` with model provenance and row counts. Keep space for the final data and temporary name partitions on the output filesystem.
 
 ## Study design proposals
 

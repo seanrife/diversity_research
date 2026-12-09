@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from importlib.metadata import distribution, version
 from pathlib import Path
+from threading import Lock
 
 import pandas as pd
 import pyarrow as pa
@@ -32,6 +33,8 @@ _WEIGHTS = {
 }
 _BATCH_SIZE = 1024
 _REFERENCE_COVERAGE = 0.90
+_DEVICES = ("cpu", "cuda")
+_MODEL_LOCK = Lock()
 _OUTPUT_SCHEMA = pa.schema([
     pa.field("doi", pa.string(), nullable=False),
     pa.field("author_index", pa.int64(), nullable=False),
@@ -78,25 +81,38 @@ def _sha256(path: Path) -> str:
 
 
 @contextmanager
-def _local_model(directory: Path):
-    settings = {"ETHNICOLR_MODEL_DIR": str(directory.resolve()), "ETHNICOLR_DEVICE": "cpu"}
-    previous = {key: os.environ.get(key) for key in settings}
-    os.environ.update(settings)
-    try:
-        yield
-    finally:
-        for key, value in previous.items():
-            if value is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = value
+def _local_model(directory: Path, weight: Path, device: str):
+    from ethnicolr.neural_name_model import NeuralNameModel
+
+    settings = {"ETHNICOLR_MODEL_DIR": str(directory), "ETHNICOLR_DEVICE": device}
+    with _MODEL_LOCK:
+        # Ethnicolr 2.1.0 keys its in-process cache by weight path alone.
+        cache = NeuralNameModel._model_cache
+        key = str(weight)
+        cached = cache.get(key)
+        if cached is not None and cached["device"].type != device:
+            cache.pop(key)
+
+        previous = {key: os.environ.get(key) for key in settings}
+        os.environ.update(settings)
+        try:
+            yield
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
 
 
-def _score(keys: list[NameKey], model: str, model_dir: Path) -> tuple[dict[NameKey, Estimate], dict]:
+def _score(
+    keys: list[NameKey], model: str, model_dir: Path, *, device: str = "cpu",
+) -> tuple[dict[NameKey, Estimate], dict]:
     package = distribution("ethnicolr")
     if package.version != _ETHNICOLR_VERSION:
         raise ValueError(f"This pilot uses ethnicolr {_ETHNICOLR_VERSION}; install the locked environment.")
     stem, expected_hash = _WEIGHTS[model]
+    model_dir = model_dir.resolve()
     weight = model_dir / "wiki/lstm" / f"{stem}_lstm_pt.pt"
     weight_url = f"{_MODEL_SOURCE}/resolve/{_MODEL_REVISION}/wiki/lstm/{weight.name}"
     if not weight.is_file():
@@ -119,10 +135,18 @@ def _score(keys: list[NameKey], model: str, model_dir: Path) -> tuple[dict[NameK
         "class_labels": labels,
         "reference_population": stats["calibration_weighting"],
         "prediction_set_reference_coverage": _REFERENCE_COVERAGE,
-        "device": "cpu",
+        "device": device,
         "torch_version": version("torch"),
         "batch_size": _BATCH_SIZE,
     }
+    if device == "cuda":
+        from torch import cuda, version as torch_version
+
+        if not cuda.is_available():
+            raise ValueError("CUDA was requested, but PyTorch cannot access a CUDA device.")
+        audit["gpu_name"] = cuda.get_device_name()
+        audit["cuda_build_version"] = torch_version.cuda
+
     estimates = {}
     if not keys:
         return estimates, audit
@@ -131,7 +155,7 @@ def _score(keys: list[NameKey], model: str, model_dir: Path) -> tuple[dict[NameK
     from torch import get_num_threads
 
     audit["torch_cpu_threads"] = get_num_threads()
-    with _local_model(model_dir):
+    with _local_model(model_dir, weight, device):
         for start in range(0, len(keys), _BATCH_SIZE):
             batch = keys[start:start + _BATCH_SIZE]
             names = pd.DataFrame(batch, columns=["given", "family"])
@@ -164,9 +188,11 @@ def _score(keys: list[NameKey], model: str, model_dir: Path) -> tuple[dict[NameK
 
 
 def run_pilot(citations_path: Path, model_dir: Path, group_count: int, rows_per_group: int,
-              seed: int, model: str = _FULL_NAME) -> tuple[pa.Table, dict]:
+              seed: int, model: str = _FULL_NAME, *, device: str = "cpu") -> tuple[pa.Table, dict]:
     if model not in _WEIGHTS:
         raise ValueError(f"Unknown Wikipedia model: {model}")
+    if device not in _DEVICES:
+        raise ValueError(f"Unknown inference device: {device}")
     started = time.perf_counter()
     queries = []
     groups = []
@@ -197,7 +223,7 @@ def run_pilot(citations_path: Path, model_dir: Path, group_count: int, rows_per_
 
     keys = list(dict.fromkeys(key for _, _, _, key, _ in queries if key is not None))
     scoring_started = time.perf_counter()
-    estimates, audit = _score(keys, model, model_dir)
+    estimates, audit = _score(keys, model, model_dir, device=device)
     scoring_seconds = time.perf_counter() - scoring_started
     rows = []
     status_counts = Counter()
@@ -254,6 +280,7 @@ def main() -> None:
     parser.add_argument("--citations", type=Path, default=Path("data/citations.parquet"))
     parser.add_argument("--model-dir", type=Path, default=Path("data/ethnicolr"))
     parser.add_argument("--model", choices=_WEIGHTS, default=_FULL_NAME)
+    parser.add_argument("--device", choices=_DEVICES, default="cpu", help="Device used for model inference")
     parser.add_argument("--row-groups", type=int, default=8)
     parser.add_argument("--rows-per-group", type=int, default=256)
     parser.add_argument("--seed", type=int, default=20261206)
@@ -263,7 +290,7 @@ def main() -> None:
         parser.error(f"Output already exists: {args.output}")
     try:
         results, audit = run_pilot(args.citations, args.model_dir, args.row_groups, args.rows_per_group,
-                                   args.seed, args.model)
+                                   args.seed, args.model, device=args.device)
         if args.output is not None:
             write_results(args.output, results, audit)
     except (OSError, ValueError) as error:
