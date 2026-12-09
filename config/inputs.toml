@@ -4,8 +4,8 @@ sha256 = "6fc3a4c2b6aae1d79cd775d61283f49eb503c85a3cb61650f34ae490de37780a"
 rows = 69851862
 row_groups = 578
 schema = { doi = "string", authors = "string", year = "int64", supporting = "int64", contradicting = "int64", mentioning = "int64", total = "int64" }
-source = "Project citation export"
-snapshot = "Exact local Parquet identified by checksum. Export date and query are unverified."
+source = "Project-supplied Scite citation and authorship export. Neutral extract SQL is in sql/export_citations.sql."
+snapshot = "Exact local Parquet identified by checksum. Export date, source release, and conversion settings are unverified."
 access = "Request authorized access from the project data custodian."
 license = "Redistribution terms unverified. Contains author names and associated metadata."
 
@@ -37,7 +37,7 @@ sha256 = "501d62869924771aeb30b2f2a0817446439d1232d8042e92225e2a9abe8a5dab"
 rows = 424109049
 row_groups = 615
 schema = { doi = "string", display_name = "string", score = "double" }
-source = "Project-supplied DOI topic export. Upstream provider is unverified."
-snapshot = "Exact local Parquet identified by checksum. Export date, source release, and export query are unverified."
+source = "Project-supplied Scite DOI topic export. Neutral extract SQL is in sql/export_fields.sql."
+snapshot = "Exact local Parquet identified by checksum. Export date, source release, and conversion settings are unverified."
 access = "Request authorized access from the project data custodian."
 license = "Redistribution terms unverified."
