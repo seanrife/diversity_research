@@ -123,6 +123,44 @@ The run sampled the same eight row groups and 2,048 papers as the WGND pilot. Fi
 
 Of the 2,727 associations, 2,710 came from exact matches and 17 came from the initial fallback. The pilot estimates lookup coverage within this sample. Classification accuracy and suitability for paper-level analysis remain unvalidated. Country and field coverage could not be estimated from these files because affiliations are unstructured and the citation file lacks a field classification.
 
+### Author-ity comparison pilot
+
+Use the same sampling schedule with the OpenAlex-enriched citation export to attach Genni, SexMac, SSNgender, and EthnicSeer to the Ethnea author-position rows. The owner-only Parquet contains one row per `(doi, author_index)`. The extra columns each contain an `association`, a `status`, and the distinct `source_codes` observed. The audit gives status counts for all five methods, including counts by OpenAlex field ID and for papers with a missing field.
+
+```sh
+mkdir -p -m 700 output/ethnea
+poetry run python -B -m diversity_research.ethnea_pilot \
+  --include-authority-methods \
+  --citations output/citations_with_wgnd_ethnea_openalex_fields.parquet \
+  --row-groups 8 --rows-per-group 256 --seed 20261206 \
+  --output output/ethnea/author-ity_given_name_pilot_by_doi.parquet
+```
+
+Genni and EthnicSeer use the same normalized full-name pair and undotted-initial fallback as Ethnea. SexMac and SSNgender pool the source codes for each normalized given name across surnames, including source rows with no surname. They share WGND's exact given-name lookup, first-token fallback if the exact key has no entry, and abstention on leading initials. Their output includes the lookup method. Genni and SSNgender require an explicit `F` or `M`. SexMac requires `female` or `male` and retains `mostly_female`, `mostly_male`, and `andy` as ambiguous evidence. Distinct explicit labels for the selected key produce `conflicting_codes`. Other combinations of distinct source codes produce `mixed_source_codes`. Both statuses leave the association null.
+
+EthnicSeer uses the source's `name` field as input. Its code contributes to the association only when the normalized `name` equals the selected given name and surname joined by a space. The `ethnicseer.evidence` list retains the source code, reported `prop`, and input-match flag. A matched pair with no aligned EthnicSeer input receives `input_name_mismatch`. The pilot retains `prop` as source evidence without applying a cutoff or calibration. [Author-ity companion data dictionary](https://databank.illinois.edu/datasets/IDB-9087546)
+
+The revised run preserved 10,332 unique author positions from 2,048 sampled papers in 14.0 seconds. These figures measure lookup coverage under the stated rules.
+
+| Method | Positions with an association | Share of sampled positions |
+| --- | ---: | ---: |
+| Ethnea | 2,727 | 26.39% |
+| Genni | 1,988 | 19.24% |
+| SexMac | 4,350 | 42.10% |
+| SSNgender | 4,238 | 41.02% |
+| EthnicSeer | 2,873 | 27.81% |
+
+### Full Author-ity author-position export
+
+Run from the repository root with the OpenAlex-enriched citations and the local Author-ity source.
+
+```sh
+poetry run python -B -m diversity_research.full_authority \
+  --output output/ethnea/full_authority_by_doi
+```
+
+The command uses the pilot's lookup rules and checks DOI uniqueness and the number of author positions on each paper against `author_count`. It writes one owner-only Parquet shard per citation row group. The `_audit.json` records input checksums, positions and status counts, and coverage by OpenAlex field. The default is two workers sharing a read-only lookup on Linux. The output directory is published after the checks pass and must have a new path. Alternate inputs can be specified with `--citations` and `--authority`.
+
 ## Citations with WGND and Ethnea summaries
 
 ```sh
@@ -152,6 +190,16 @@ poetry run python -B -m diversity_research.minify_diversity
 The script reads `output/citations_with_wgnd_ethnea.parquet` and writes `output/diversity_minified.parquet`. It keeps a paper if at least one of `male_count`, `female_count`, or `ethnea_classified_count` is positive. Papers with only zero or missing counts in those three columns are excluded, including papers with only ambiguous Ethnea associations. The command reports the number of input, retained, and excluded rows.
 
 The script drops `doi`, the raw `authors` payload, and the `ethnea_counts` map. It preserves the citation measures, author counts, and remaining diversity summaries for retained papers. The upstream merge audits still describe the full input. The output is owner-only and Git-ignored.
+
+## DOIs for author-name enrichment
+
+Generate a list from `data/citations.parquet` across all publication years.
+
+```sh
+poetry run python -B -m diversity_research.target_dois
+```
+
+The command writes `output/target_dois.csv` with one `doi` column. It includes a paper if any author entry has leading given-name initials, a missing or invalid given name or surname, or an invalid author entry. It also includes empty, missing, or malformed author lists and reports those cases separately in the command summary. The output preserves the stored DOI and citation row order. DOI validation must succeed before the file is published. Use `--citations` and `--output` for alternate paths. The output path must be new.
 
 ## Citations with OpenAlex fields
 
@@ -224,6 +272,23 @@ OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 poetry run python -B -m diversity_research.f
 ```
 
 The command checks DOI uniqueness and hashes the input. It partitions model inputs on disk, scores each distinct normalized name once, and writes one row per observed `(doi, author_index)`. The result includes abstentions, top labels, all class scores, and reference prediction sets. Use the DOI and author index to join results to citations. Rows are grouped by name bucket on disk. The completed directory contains the owner-only Parquet shards and `_audit.json` with model provenance and row counts. Keep space for the final data and temporary name partitions on the output filesystem.
+
+## Matched author-position agreement pilot
+
+This comparison checks that the WGND, revised Author-ity, and Ethnicolr full-name pilots use the same sampling schedule and have exactly the same `(doi, author_index)` keys. It writes aggregate CSVs for the full sample and by OpenAlex field, including a group for missing field assignments. Reuse the WGND, Author-ity, and Ethnicolr full-name pilot results if they are available.
+
+```sh
+mkdir -p -m 700 output/agreement
+OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 poetry run python -B -m diversity_research.ethnicolr_pilot \
+  --citations output/citations_with_wgnd_ethnea_openalex_fields.parquet \
+  --row-groups 8 --rows-per-group 256 --seed 20261206 \
+  --model wikipedia-full-name --output output/agreement/ethnicolr-full-name.parquet
+poetry run python -B -m diversity_research.agreement_pilot --output output/agreement/given_name_pilot
+```
+
+`method_coverage.csv` reports status counts. `pairwise_agreement.csv` reports how many positions resolved under both methods, each method alone, or neither method. Agreement and Cohen’s kappa for gender pairs use the jointly resolved denominator. Kappa is blank when it is undefined. `label_crosstabs.csv` lists observed cells on the jointly resolved positions. Cross-family ethnicity comparisons use native-label cross-tabs and leave exact agreement blank pending a crosswalk. A blank field ID in a `field` row denotes missing OpenAlex classification.
+
+The revised pilot matched 10,332 author positions on 2,048 papers. Gender pairs agreed on 98.73% to 100% of jointly resolved positions, with overlap ranging from 630 to 3,757 positions across pairs. These are descriptive results for the sampled positions.
 
 ## Study design proposals
 

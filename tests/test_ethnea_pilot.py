@@ -102,6 +102,115 @@ class EthneaPilotTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "2 missing or blank and 1 repeated"):
                 run_pilot(citations, root / "unused.parquet", 2, 2, 17)
 
+    def test_authority_methods_keep_conflicting_and_unaligned_source_evidence(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            citations = root / "citations.parquet"
+            source = root / "authority.parquet"
+            pq.write_table(pa.table({
+                "name": ["ANA DE LA CRUZ", "Ana de la Cruz", "A de la Cruz", "Pat Lane", "Pat Lane",
+                         "J Martin", "Joe Smith", "J Smith"],
+                "EthnicSeer": ["SPA", "SPA", "ENG", "FRN", "ENG", "XXX", "ENG", "ENG"],
+                "prop": [0.7, 0.8, 0.9, 0.8, 0.6, 0.3, 0.9, 0.8],
+                "firstname": ["Ana"] * 3 + ["Pat", "Pat", "J", "J.", "J"],
+                "lastname": ["de la Cruz"] * 3 + ["Lane", "Lane", "Martin", "Smith", "Smith"],
+                "Ethnea": ["HISPANIC"] * 3 + ["FRENCH", "ENGLISH", "FRENCH", "UNKNOWN", "ENGLISH"],
+                "Genni": ["F", "F", "F", "F", "M", "M", "-", "M"],
+                "SexMac": ["mostly_female"] * 3 + ["female", "andy", "male", None, "male"],
+                "SSNgender": ["-", "-", "-", "M", "-", "M", "-", "M"],
+            }), source, row_group_size=3)
+            pq.write_table(pa.table({
+                "doi": ["10.1/a", "10.1/b"],
+                "authors": [json.dumps([{"given": "ANA", "family": "de la Cruz"}]), json.dumps([
+                    {"given": "Pat", "family": "Lane"}, {"given": "J.", "family": "Martin"},
+                    {"given": "J.", "family": "Smith"}, {"given": None, "family": "Smith"},
+                ])],
+                "total": [0, 1],
+                "field_id": [12, None],
+            }), citations)
+
+            results, audit = run_pilot(citations, source, 1, 2, 17, include_authority_methods=True)
+            baseline, _ = run_pilot(citations, source, 1, 2, 17)
+            self.assertTrue(results.select(baseline.column_names).equals(baseline))
+            rows = results.to_pylist()
+            self.assertEqual(rows[0]["genni"], {"association": "female", "status": "classified", "source_codes": ["F"]})
+            self.assertEqual(rows[0]["ssngender"], {"association": None, "status": "no_prediction", "source_codes": ["-"],
+                                                    "match_method": "exact"})
+            self.assertEqual(rows[0]["sexmac"], {"association": None, "status": "ambiguous_code",
+                                                 "source_codes": ["mostly_female"], "match_method": "exact"})
+            self.assertEqual(rows[0]["ethnicseer"], {
+                "association": "SPA", "status": "classified", "source_codes": ["SPA"],
+                "evidence": [
+                    {"code": "SPA", "prop": 0.7, "input_name_matches": True},
+                    {"code": "SPA", "prop": 0.8, "input_name_matches": True},
+                    {"code": "ENG", "prop": 0.9, "input_name_matches": False},
+                ],
+            })
+            self.assertEqual(rows[1]["genni"]["status"], "conflicting_codes")
+            self.assertIsNone(rows[1]["genni"]["association"])
+            self.assertEqual(rows[1]["ssngender"]["status"], "mixed_source_codes")
+            self.assertEqual(rows[1]["ethnicseer"]["status"], "conflicting_codes")
+            self.assertEqual(rows[2]["match_method"], "undotted_initial")
+            self.assertEqual(rows[2]["ethnicseer"]["status"], "no_prediction")
+            self.assertEqual(rows[3]["match_method"], "exact")
+            self.assertEqual(rows[3]["genni"]["status"], "no_prediction")
+            self.assertEqual(rows[3]["sexmac"]["status"], "leading_initial")
+            self.assertEqual(rows[3]["ethnicseer"]["status"], "input_name_mismatch")
+            self.assertEqual(rows[4]["ethnicseer"]["status"], "missing_given")
+            self.assertEqual(rows[4]["ethnicseer"]["evidence"], [])
+            self.assertEqual(audit["author_positions"], 5)
+            self.assertEqual(audit["sampled_rows_with_zero_total"], 1)
+            self.assertEqual(audit["authority_status_counts"]["genni"], {
+                "classified": 2, "conflicting_codes": 1, "no_prediction": 1, "missing_given": 1,
+            })
+            self.assertEqual(audit["authority_status_counts_by_field_id"]["12"]["genni"], {"classified": 1})
+            self.assertEqual(audit["authority_status_counts_by_field_id"]["missing"]["ethnicseer"], {
+                "conflicting_codes": 1, "no_prediction": 1, "input_name_mismatch": 1, "missing_given": 1,
+            })
+
+    def test_given_name_methods_pool_surnames_and_follow_wgnd_lookup_order(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            citations = root / "citations.parquet"
+            source = root / "authority.parquet"
+            pq.write_table(pa.table({
+                "firstname": ["ZOE\u0308", "Kim", "Kim", "Jo", "Jo Marie"],
+                "lastname": [None, "Lane", "Chen", "Lee", "Ng"],
+                "Ethnea": ["UNKNOWN", "ENGLISH", "CHINESE", "ENGLISH", "UNKNOWN"],
+                "Genni": ["-", "F", "M", "F", "-"],
+                "SexMac": ["female", "female", "male", "female", "andy"],
+                "SSNgender": ["F", "F", "F", "F", "-"],
+                "EthnicSeer": ["XXX", "ENG", "CHI", "ENG", "XXX"],
+                "name": ["Zoë", "Kim Lane", "Kim Chen", "Jo Lee", "Jo Marie Ng"],
+                "prop": [0.2, 0.8, 0.9, 0.8, 0.2],
+            }), source)
+            pq.write_table(pa.table({
+                "doi": ["10.1/a"], "total": [0],
+                "authors": [json.dumps([
+                    {"given": "  Zoë  ", "family": None}, {"given": "Kim", "family": "Lane"},
+                    {"given": "Kim", "family": "Different"}, {"given": "Jo Anne", "family": "Black"},
+                    {"given": "Jo Marie", "family": "Different"}, {"given": "J. Anne", "family": "Black"},
+                ])],
+            }), citations)
+
+            results, audit = run_pilot(citations, source, 1, 1, 17, include_authority_methods=True)
+            rows = results.to_pylist()
+            self.assertEqual(rows[0]["ssngender"]["association"], "female")
+            self.assertEqual(rows[0]["genni"]["status"], "missing_family")
+            self.assertEqual(rows[1]["sexmac"], rows[2]["sexmac"])
+            self.assertEqual(rows[1]["sexmac"]["status"], "conflicting_codes")
+            self.assertEqual(rows[1]["ssngender"]["association"], "female")
+            self.assertEqual(rows[1]["genni"]["association"], "female")
+            self.assertEqual(rows[2]["genni"]["status"], "unmatched")
+            self.assertEqual(rows[3]["sexmac"]["match_method"], "first_token")
+            self.assertEqual(rows[3]["sexmac"]["association"], "female")
+            self.assertEqual(rows[4]["sexmac"]["match_method"], "exact")
+            self.assertEqual(rows[4]["sexmac"]["status"], "ambiguous_code")
+            self.assertEqual(rows[4]["ssngender"]["status"], "no_prediction")
+            self.assertIsNone(rows[5]["sexmac"]["match_method"])
+            self.assertEqual(rows[5]["sexmac"]["status"], "leading_initial")
+            self.assertEqual(audit["authority_name_keys"]["sexmac"], "given_name")
+
 
 if __name__ == "__main__":
     unittest.main()
