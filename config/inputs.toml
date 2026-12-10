@@ -32,12 +32,21 @@ access = "Public upstream release. Request the exact project Parquet or recover 
 license = "CC BY for the upstream release."
 
 [inputs.fields]
-path = "data/fields.parquet"
-sha256 = "501d62869924771aeb30b2f2a0817446439d1232d8042e92225e2a9abe8a5dab"
-rows = 424109049
-row_groups = 615
-schema = { doi = "string", display_name = "string", score = "double" }
-source = "Project-supplied Scite DOI topic export. Neutral extract SQL is in sql/export_fields.sql."
-snapshot = "Exact local Parquet identified by checksum. Export date, source release, and conversion settings are unverified."
-access = "Request authorized access from the project data custodian."
-license = "Redistribution terms unverified."
+path = "data/doi_field_map.parquet"
+sha256 = "0eb43b37cc9cf6f0de3f50cd78ff3fc768c038a18e73fe65d60785b458ca431d"
+rows = 267107111
+row_groups = 2158
+schema = { doi = "string", field_id = "uint8" }
+source = "Project-supplied DOI mapping retrieved directly from OpenAlex. https://help.openalex.org/data/fields/"
+snapshot = "Exact local Parquet identified by checksum. The upstream snapshot date and field selection method are unverified. The Parquet footer reports DuckDB v2.0.1 (build 8d78114e90)."
+access = "Request the exact export from the project data custodian."
+license = "CC0 for upstream OpenAlex data. https://help.openalex.org/data/how-its-built/"
+
+[inputs.field_catalog]
+path = "data/openalex_fields.csv"
+sha256 = "e27c118fea71f6d191cdf6aaeb32ba70801187d1ea46a4e69e3c01b568da459c"
+rows = 26
+source = "Project-supplied OpenAlex field codebook. https://help.openalex.org/data/fields/"
+snapshot = "Exact local CSV identified by checksum. The upstream snapshot date is unverified."
+access = "Included in the repository."
+license = "CC0 for upstream OpenAlex data. https://help.openalex.org/data/how-its-built/"

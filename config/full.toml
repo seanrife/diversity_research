@@ -9,4 +9,4 @@ rule = "any_resolved_name_association"
 
 [expected]
 citation_rows = 69851862
-topic_matches = 69849481
+field_matches = 68715934

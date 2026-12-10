@@ -153,23 +153,33 @@ The script reads `output/citations_with_wgnd_ethnea.parquet` and writes `output/
 
 The script drops `doi`, the raw `authors` payload, and the `ethnea_counts` map. It preserves the citation measures, author counts, and remaining diversity summaries for retained papers. The upstream merge audits still describe the full input. The output is owner-only and Git-ignored.
 
-## Citations with topics
+## Citations with OpenAlex fields
 
 ```sh
 poetry run python -B -m diversity_research.merge_fields
 ```
 
-The script reads `data/fields.parquet` and `output/citations_with_wgnd_ethnea.parquet`, then writes `output/citations_with_wgnd_ethnea_fields.parquet`. It matches DOI strings exactly and selects the highest finite `score` among rows with a nonblank DOI and `display_name`. If topics share the maximum score, it selects the first `display_name` in lexicographic order. The selected values are written as `field` and `field_score`. Papers without a match have nulls for both.
+The script joins `data/doi_field_map.parquet` to `output/citations_with_wgnd_ethnea.parquet` by exact DOI and looks up each field ID in `data/openalex_fields.csv`. It writes `field_id` and the field name (`field`). Identical DOI-to-field assignments collapse to one. Rows with a blank DOI or a missing or unknown field ID are skipped and counted. Papers with conflicting valid field IDs or no usable assignment have nulls for both field columns.
 
-The join checks for duplicate citation DOI keys and preserves the citation row order and row groups. It writes local temporary Parquet partitions of the citation keys and topic rows under `output/` and removes them after the join. The output is owner-only and retains the upstream merge audits. Its `fields_merge_audit` records coverage, skipped topic rows, input checksums, and dependency versions.
+The join checks for duplicate citation DOI keys and preserves the citation row order and row groups. It writes temporary Parquet partitions of the DOI keys and field IDs in the output directory and removes them after the join. The owner-only output retains the upstream WGND and Ethnea audits. Its `fields_merge_audit` records matches by field ID, conflicting citation DOIs, skipped mapping rows, input checksums, and dependency versions.
 
-The reference run matched 69,849,481 of 69,851,862 citation rows and left 2,381 papers with null topics and scores. The workflow configuration uses the citation and matched-paper counts to verify a rerun of this snapshot. [Reference run configuration](../config/full.toml)
+To refresh an existing field-enriched export, use a new output path. The merge recognizes the prior field audit and replaces the old field columns, including any Scite score.
 
-To include the topics in the minified dataset, point the minifier at the joined file.
+```sh
+poetry run python -B -m diversity_research.merge_fields \
+  --citations output/citations_with_wgnd_ethnea_fields.parquet \
+  --output output/citations_with_wgnd_ethnea_openalex_fields.parquet
+```
+
+A local pilot read up to 16,384 rows from each of eight evenly spaced row groups in the existing field-enriched export and the OpenAlex map, including the first and last groups. The join preserved all 131,072 citation rows and their order, matched 68 DOIs across 15 fields against the 118,211 sampled map rows, skipped one blank mapping DOI, and found zero conflicting assignments. The merge took 0.75 seconds. These matches measure overlap between the two slices.
+
+The full refresh matched 68,715,934 of 69,851,862 citation rows (98.37%) across all 26 OpenAlex fields. Of the 1,135,928 rows with null fields, 8,494 had conflicting valid field IDs. The merge skipped 4,004 mapping rows and took 5 minutes 14 seconds. Verification compared DOI order, year, citation statement counts, and field names across all 578 row groups. The configured match count comes from this snapshot. [Run configuration](../config/full.toml)
+
+To include the fields in the minified dataset, point the minifier at the joined file.
 
 ```sh
 poetry run python -B -m diversity_research.minify_diversity \
-  --input output/citations_with_wgnd_ethnea_fields.parquet \
+  --input output/citations_with_wgnd_ethnea_openalex_fields.parquet \
   --output output/diversity_minified_with_fields.parquet
 ```
 
@@ -188,7 +198,7 @@ for weight in wiki_name_lstm_pt.pt wiki_ln_lstm_pt.pt; do
 done
 ```
 
-Run a bounded pilot on the same sampling schedule as WGND and Ethnea. Use `--citations output/citations_with_wgnd_ethnea_fields.parquet` to include coverage and ambiguity counts by topic when that file is available.
+Run a bounded pilot on the same sampling schedule as WGND and Ethnea. Use `--citations output/citations_with_wgnd_ethnea_openalex_fields.parquet` to include coverage and ambiguity counts by field when that file is available.
 
 ```sh
 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 poetry run python -B -m diversity_research.ethnicolr_pilot
@@ -202,7 +212,7 @@ The pilot normalizes Unicode to NFC and collapses whitespace while retaining pun
 
 To save the private author-position results, create `output/ethnicolr/` and add `--output output/ethnicolr/full_name.parquet`. The owner-only file contains the original DOI key and author index, a status, the top model label and score, all 13 class scores, and the model's 90% reference prediction set. Unscored rows have null labels and scores. The footer records the input and sampling configuration, model revision, artifact hashes, and aggregate coverage. The number of labels in each prediction set describes uncertainty under the reference model.
 
-Both pilots sampled 2,048 papers and preserved 10,332 author positions. The full-name model scored 7,381 positions, with multiple labels in 6,590 reference sets. The surname model scored 10,298 positions, with multiple labels in 9,838 reference sets. In the physics subset, the full-name and surname models scored 188 and 1,732 of 1,733 positions, respectively. The aggregate audit reports coverage by topic, and the input schema lacks a structured affiliation country. Both pilots took about five seconds on CPU with two inference threads.
+Both pilots sampled 2,048 papers and preserved 10,332 author positions. The full-name model scored 7,381 positions, with multiple labels in 6,590 reference sets. The surname model scored 10,298 positions, with multiple labels in 9,838 reference sets. In the physics subset, the full-name and surname models scored 188 and 1,732 of 1,733 positions, respectively. The aggregate audit used the historical Scite topics, and the input schema lacks a structured affiliation country. Both pilots took about five seconds on CPU with two inference threads.
 
 ### Full Ethnicolr run
 

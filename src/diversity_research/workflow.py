@@ -16,17 +16,17 @@ import pyarrow.parquet as pq
 
 from .full_wgnd import run_full
 from .merge_ethnea import merge_ethnea
-from .merge_fields import merge_fields
+from .merge_fields import merge_fields, read_field_catalog
 from .merge_wgnd import merge_citations
 from .minify_diversity import MINIFICATION_RULE, minify_diversity
 
 
-_INPUT_NAMES = ("citations", "wgnd", "ethnea", "fields")
+_INPUT_NAMES = ("citations", "wgnd", "ethnea", "fields", "field_catalog")
 _WORKER_STAGES = ("full_wgnd", "merge_wgnd", "merge_ethnea")
 
 
 def verify_inputs(manifest_path: Path) -> dict:
-    """Verify the Parquet schema, shape, and byte identity of each input."""
+    """Verify each input's structure and byte identity."""
     inputs = tomllib.loads(manifest_path.read_text(encoding="utf-8"))["inputs"]
     if set(inputs) != set(_INPUT_NAMES):
         raise ValueError(f"Input manifest must specify {', '.join(_INPUT_NAMES)}.")
@@ -35,21 +35,26 @@ def verify_inputs(manifest_path: Path) -> dict:
     for name in _INPUT_NAMES:
         entry = inputs[name]
         path = Path(entry["path"])
-        with pq.ParquetFile(path) as file:
-            schema = {field.name: str(field.type) for field in file.schema_arrow}
-            rows = file.metadata.num_rows
-            groups = file.num_row_groups
-        if schema != entry["schema"]:
-            raise ValueError(f"Parquet schema differs from the input manifest for {path}.")
-        if (rows, groups) != (entry["rows"], entry["row_groups"]):
-            raise ValueError(f"Parquet row count or row groups differ from the input manifest for {path}.")
+        if name == "field_catalog":
+            rows = len(read_field_catalog(path))
+        else:
+            with pq.ParquetFile(path) as file:
+                schema = {field.name: str(field.type) for field in file.schema_arrow}
+                rows = file.metadata.num_rows
+                groups = file.num_row_groups
+            if schema != entry["schema"]:
+                raise ValueError(f"Parquet schema differs from the input manifest for {path}.")
+            if groups != entry["row_groups"]:
+                raise ValueError(f"Parquet row groups differ from the input manifest for {path}.")
+        if rows != entry["rows"]:
+            raise ValueError(f"Row count differs from the input manifest for {path}.")
 
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         if digest != entry["sha256"]:
             raise ValueError(f"SHA-256 differs from the input manifest for {path}. "
                              f"Expected {entry['sha256']}, found {digest}.")
-        verified[name] = {**entry, "sha256": digest, "rows": rows, "row_groups": groups, "schema": schema}
+        verified[name] = {**entry, "sha256": digest}
         print(f"Verified {path} ({rows:,} rows).", file=sys.stderr, flush=True)
     return verified
 
@@ -82,7 +87,7 @@ def run_workflow(manifest: Path, config_path: Path, output: Path) -> dict:
     verified = verify_inputs(manifest)
     if expected["citation_rows"] != verified["citations"]["rows"]:
         raise ValueError("The expected citation row count differs from the input manifest.")
-    citations, wgnd, ethnea, fields = (Path(verified[name]["path"]) for name in _INPUT_NAMES)
+    citations, wgnd, ethnea, fields, field_catalog = (Path(verified[name]["path"]) for name in _INPUT_NAMES)
     revision = _git_revision()
 
     output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -99,20 +104,21 @@ def run_workflow(manifest: Path, config_path: Path, output: Path) -> dict:
         wgnd_lookup_audit = run_full(citations, wgnd, associations, workers["full_wgnd"])
         wgnd_audit = merge_citations(citations, associations, with_wgnd, workers["merge_wgnd"])
         ethnea_audit = merge_ethnea(citations, with_wgnd, ethnea, with_ethnea, workers["merge_ethnea"])
-        topic_audit = merge_fields(with_ethnea, fields, with_fields)
+        field_audit = merge_fields(with_ethnea, fields, with_fields, field_catalog=field_catalog)
 
         source_hashes = {
             "citations": wgnd_lookup_audit["citations_sha256"],
             "wgnd": wgnd_lookup_audit["wgnd_sha256"],
             "ethnea": ethnea_audit["ethnea_sha256"],
-            "fields": topic_audit["fields_sha256"],
+            "fields": field_audit["fields_sha256"],
+            "field_catalog": field_audit["field_catalog_sha256"],
         }
         if any(digest != verified[name]["sha256"] for name, digest in source_hashes.items()):
             raise RuntimeError("A stage used an input different from the verified snapshot.")
-        if (topic_audit["citation_rows"], topic_audit["matched_papers"]) != (
-            expected["citation_rows"], expected["topic_matches"]
-        ):
-            raise RuntimeError("Citation or topic-match counts differ from the configured targets.")
+        if field_audit["citation_rows"] != expected["citation_rows"]:
+            raise RuntimeError("Citation row count differs from the configured target.")
+        if "field_matches" in expected and field_audit["matched_papers"] != expected["field_matches"]:
+            raise RuntimeError("OpenAlex field match count differs from the configured target.")
         kept = minify_diversity(with_fields, minified)
 
         audit = {
@@ -123,11 +129,11 @@ def run_workflow(manifest: Path, config_path: Path, output: Path) -> dict:
             "wgnd_lookup": wgnd_lookup_audit,
             "wgnd_merge": wgnd_audit,
             "ethnea_merge": ethnea_audit,
-            "topic_merge": topic_audit,
+            "field_merge": field_audit,
             "minification": {
-                "input_rows": topic_audit["citation_rows"],
+                "input_rows": field_audit["citation_rows"],
                 "retained_rows": kept,
-                "excluded_rows": topic_audit["citation_rows"] - kept,
+                "excluded_rows": field_audit["citation_rows"] - kept,
             },
         }
         (run / "run_audit.json").write_text(json.dumps(audit, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -141,7 +147,7 @@ def run_workflow(manifest: Path, config_path: Path, output: Path) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    verify = commands.add_parser("verify-inputs", help="Verify the four declared Parquet snapshots")
+    verify = commands.add_parser("verify-inputs", help="Verify the declared Parquet and CSV snapshots")
     verify.add_argument("--inputs", type=Path, required=True)
     full = commands.add_parser("run", help="Verify the inputs and run the full workflow")
     full.add_argument("--inputs", type=Path, required=True)
