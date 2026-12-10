@@ -14,8 +14,6 @@ make check
 
 The tests create their own small Parquet and CSV inputs and run the pipeline through minification. They need no research data or database connection.
 
-The optional Ethnicolr pilot scores names with the Wikipedia/Wikidata full-name or surname model using pinned local weights. [Ethnicolr setup and pilot commands](docs/methods.md#ethnicolr-wikipediawikidata-pilot)
-
 ## Reproduce the research dataset
 
 Obtain the four Parquet snapshots and place them under `data/` alongside the included `openalex_fields.csv`. Use `make verify-inputs` to check the input structure, row counts, and SHA-256 checksums without running the pipeline. [Data access](docs/data-access.md) · [Input manifest](config/inputs.toml)
@@ -28,8 +26,22 @@ The workflow verifies the inputs, builds WGND author-position associations and p
 
 | Output | Contents |
 | --- | --- |
+| `wgnd/full_by_doi/` | WGND associations keyed by DOI and author position |
+| `wgnd/citations_with_wgnd.parquet` | Citation data with WGND paper summaries and `author_count` |
+| `citations_with_wgnd_ethnea.parquet` | Citation data with WGND and Ethnea paper summaries |
 | `citations_with_wgnd_ethnea_fields.parquet` | Combined citation, association, and OpenAlex field columns for every paper |
 | `diversity_minified_with_fields.parquet` | Field-enriched papers with at least one resolved name association, with raw identifiers and `ethnea_counts` dropped |
 | `run_audit.json` | Verified inputs, run settings, Git revision when available, and counts at each stage |
 
-Python stages live in `src/diversity_research/`, synthetic tests in `tests/`, and run settings and expected counts in `config/`. The methods document includes commands for individual stages. [Run configuration](config/full.toml) · [Methods and stage commands](docs/methods.md)
+## Author-position comparisons and enrichment targets
+
+Run these commands individually for the author-level analysis. The methods describe their inputs, output paths, and verified run counts.
+
+| Task | Command module |
+| --- | --- |
+| Export results from all five Author-ity methods by author position | [`full_authority`](docs/methods.md#full-author-ity-author-position-export) |
+| Score author names with the pinned Ethnicolr full-name model | [`full_ethnicolr`](docs/methods.md#full-ethnicolr-run) |
+| Compare WGND, Author-ity, and Ethnicolr on a matched sample | [`agreement_pilot`](docs/methods.md#matched-author-position-agreement-pilot) |
+| Generate `output/target_dois.csv` for papers with incomplete or unavailable author entries | [`target_dois`](docs/methods.md#dois-for-author-name-enrichment) |
+
+Python stages live in `src/diversity_research/`, synthetic tests in `tests/`, and run settings and expected counts in `config/`. [Run configuration](config/full.toml) · [Methods and stage commands](docs/methods.md)

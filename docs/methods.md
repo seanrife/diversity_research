@@ -1,6 +1,6 @@
 # Pipeline methods and validation
 
-The data preparation pipeline records demographic name associations. Coverage measures lookup yield, and author identities and classifier accuracy remain unverified. The original citation extract and the combined paper-level files retain missing associations and papers with zero citation statements. The minified export has its own coverage filter and denominator.
+The data preparation pipeline records demographic name associations. Coverage measures lookup yield, and author identities and classifier accuracy remain unverified. The combined paper-level files preserve the citation rows and leave unresolved associations missing. The current snapshot contains zero records with a stored `total` of zero. The minified export has its own coverage filter and denominator. [Citation export and data access](data-access.md#recreate-the-scite-citation-and-authorship-export)
 
 ## WGND given-name pilot
 
@@ -161,6 +161,18 @@ poetry run python -B -m diversity_research.full_authority \
 
 The command uses the pilot's lookup rules and checks DOI uniqueness and the number of author positions on each paper against `author_count`. It writes one owner-only Parquet shard per citation row group. The `_audit.json` records input checksums, positions and status counts, and coverage by OpenAlex field. The default is two workers sharing a read-only lookup on Linux. The output directory is published after the checks pass and must have a new path. Alternate inputs can be specified with `--citations` and `--authority`.
 
+The completed run took 1 hour and 50 minutes with two workers. It wrote 301,482,709 author positions from 69,851,862 papers across 578 shards. Ethnea's status counts reproduced the paper-level Ethnea run. Coverage uses all author positions in the citation snapshot as the denominator.
+
+| Method | Resolved positions | Coverage |
+| --- | ---: | ---: |
+| Ethnea | 80,897,493 | 26.83% |
+| Genni | 60,411,363 | 20.04% |
+| SexMac | 139,616,462 | 46.31% |
+| SSNgender | 137,652,911 | 45.66% |
+| EthnicSeer | 85,592,163 | 28.39% |
+
+The full-name lookup had no matching key for 70.36% of positions. The given-name lookup left 21.56% unresolved due to leading initials. The audit reconciles status counts across all 26 OpenAlex fields and the group with missing field assignments.
+
 ## Citations with WGND and Ethnea summaries
 
 ```sh
@@ -199,7 +211,9 @@ Generate a list from `data/citations.parquet` across all publication years.
 poetry run python -B -m diversity_research.target_dois
 ```
 
-The command writes `output/target_dois.csv` with one `doi` column. It includes a paper if any author entry has leading given-name initials, a missing or invalid given name or surname, or an invalid author entry. It also includes empty, missing, or malformed author lists and reports those cases separately in the command summary. The output preserves the stored DOI and citation row order. DOI validation must succeed before the file is published. Use `--citations` and `--output` for alternate paths. The output path must be new.
+The command writes an owner-only `output/target_dois.csv` with one `doi` column. It includes a paper if any author entry has leading given-name initials, a missing or invalid given name or surname, or an invalid author entry. It also includes empty, missing, or malformed author lists and reports those cases separately in the command summary. The output preserves the stored DOI and citation row order. The command uses GNU `sort` to validate the DOI keys before publishing the file. Use `--citations` and `--output` for alternate paths. The output path must be new.
+
+The completed CSV contains **17,939,167 DOIs (25.68% of the export)**. An independent count found 17,396,965 papers with an incomplete author entry and 542,202 with an empty author list. The CSV is the input list for a prospective OpenAlex authorship lookup.
 
 ## Citations with OpenAlex fields
 
@@ -223,6 +237,8 @@ A local pilot read up to 16,384 rows from each of eight evenly spaced row groups
 
 The full refresh matched 68,715,934 of 69,851,862 citation rows (98.37%) across all 26 OpenAlex fields. Of the 1,135,928 rows with null fields, 8,494 had conflicting valid field IDs. The merge skipped 4,004 mapping rows and took 5 minutes 14 seconds. Verification compared DOI order, year, citation statement counts, and field names across all 578 row groups. The configured match count comes from this snapshot. [Run configuration](../config/full.toml)
 
+The Author-ity and agreement examples use `output/citations_with_wgnd_ethnea_openalex_fields.parquet`. If you created the field-enriched file with `make full`, pass `--citations output/reproduction/citations_with_wgnd_ethnea_fields.parquet` to those commands and to the Ethnicolr pilot that supplies the agreement comparison.
+
 To include the fields in the minified dataset, point the minifier at the joined file.
 
 ```sh
@@ -233,34 +249,31 @@ poetry run python -B -m diversity_research.minify_diversity \
 
 ## Ethnicolr Wikipedia/Wikidata pilot
 
-The pilot uses Ethnicolr 2.1.0 and the two 13-category models trained on Wikipedia/Wikidata biographies. The full-name model is the default. `--model wikipedia-surname` runs a separate surname-only comparison. The package labels describe name associations in its training and evaluation populations. The score distributions and reference prediction sets have no established calibration for this citation dataset. [Ethnicolr release](https://pypi.org/project/ethnicolr/2.1.0/) · [Model card and MIT license](https://huggingface.co/gojiberries/ethnicolr)
+The agreement workflow uses the Ethnicolr 2.1.0 full-name model trained on Wikipedia/Wikidata biographies. The 13 labels describe name associations in its training and evaluation populations. The score distributions and reference prediction sets have no established calibration for this citation dataset. [Ethnicolr release](https://pypi.org/project/ethnicolr/2.1.0/) · [Model card and MIT license](https://huggingface.co/gojiberries/ethnicolr)
 
 Download the model weights once into the Git-ignored data directory. The revision below is pinned by Ethnicolr 2.1.0. The pilot verifies the weight's SHA-256, loads the vocabulary, ordered labels, and reference statistics from the locked package, and scores locally. Author data stays on the machine.
 
 ```sh
 mkdir -p -m 700 data/ethnicolr/wiki/lstm
 revision=0b89b64ea7b8ace75917ab3681e0358e08ed6a5c
-for weight in wiki_name_lstm_pt.pt wiki_ln_lstm_pt.pt; do
-  curl --fail --location --output "data/ethnicolr/wiki/lstm/$weight" \
-    "https://huggingface.co/gojiberries/ethnicolr/resolve/$revision/wiki/lstm/$weight"
-done
+weight=wiki_name_lstm_pt.pt
+curl --fail --location --output "data/ethnicolr/wiki/lstm/$weight" \
+  "https://huggingface.co/gojiberries/ethnicolr/resolve/$revision/wiki/lstm/$weight"
 ```
 
 Run a bounded pilot on the same sampling schedule as WGND and Ethnea. Use `--citations output/citations_with_wgnd_ethnea_openalex_fields.parquet` to include coverage and ambiguity counts by field when that file is available.
 
 ```sh
 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 poetry run python -B -m diversity_research.ethnicolr_pilot
-OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 poetry run python -B -m diversity_research.ethnicolr_pilot \
-  --model wikipedia-surname
 ```
 
 The default inference device is CPU. Use `--device cuda` when PyTorch can access a CUDA GPU. The audit records the selected device and, for CUDA, the GPU name and CUDA build version. On WSL, CUDA uses the NVIDIA driver supplied by Windows. If PyTorch loads a conflicting Linux NVIDIA library, put the matching WSL driver libraries first in `LD_LIBRARY_PATH` for the pilot command. [NVIDIA CUDA on WSL guide](https://docs.nvidia.com/cuda/wsl-user-guide/index.html)
 
-The pilot normalizes Unicode to NFC and collapses whitespace while retaining punctuation and diacritics. The full-name model requires both name parts and leaves leading given-name initials unresolved. The surname model uses `family` alone. Each distinct model input is scored once. The pilot then restores one result per observed author position and preserves abstentions, including unsupported scripts and out-of-vocabulary inputs. Empty or unusable author lists are counted by paper in the audit.
+The pilot normalizes Unicode to NFC and collapses whitespace while retaining punctuation and diacritics. The full-name model requires both name parts and leaves leading given-name initials unresolved. Each distinct model input is scored once. The pilot then restores one result per observed author position and preserves abstentions, including unsupported scripts and out-of-vocabulary inputs. Empty or unusable author lists are counted by paper in the audit.
 
 To save the private author-position results, create `output/ethnicolr/` and add `--output output/ethnicolr/full_name.parquet`. The owner-only file contains the original DOI key and author index, a status, the top model label and score, all 13 class scores, and the model's 90% reference prediction set. Unscored rows have null labels and scores. The footer records the input and sampling configuration, model revision, artifact hashes, and aggregate coverage. The number of labels in each prediction set describes uncertainty under the reference model.
 
-Both pilots sampled 2,048 papers and preserved 10,332 author positions. The full-name model scored 7,381 positions, with multiple labels in 6,590 reference sets. The surname model scored 10,298 positions, with multiple labels in 9,838 reference sets. In the physics subset, the full-name and surname models scored 188 and 1,732 of 1,733 positions, respectively. The aggregate audit used the historical Scite topics, and the input schema lacks a structured affiliation country. Both pilots took about five seconds on CPU with two inference threads.
+The full-name pilot scored 7,381 of 10,332 sampled author positions, with multiple labels in 6,590 reference sets. The earlier surname-only pilot scored 10,298 positions, with multiple labels in 9,838 reference sets. Both runs took about five seconds on CPU with two inference threads.
 
 ### Full Ethnicolr run
 
@@ -272,6 +285,8 @@ OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 poetry run python -B -m diversity_research.f
 ```
 
 The command checks DOI uniqueness and hashes the input. It partitions model inputs on disk, scores each distinct normalized name once, and writes one row per observed `(doi, author_index)`. The result includes abstentions, top labels, all class scores, and reference prediction sets. Use the DOI and author index to join results to citations. Rows are grouped by name bucket on disk. The completed directory contains the owner-only Parquet shards and `_audit.json` with model provenance and row counts. Keep space for the final data and temporary name partitions on the output filesystem.
+
+The completed full-name run wrote 301,482,709 author-position rows and scored 233,711,878 positions (77.52%). Of the scored positions, 210,993,141 (90.28%) had multiple labels in their reference prediction set. The run took about 1 hour and 38 minutes on an NVIDIA GeForce RTX 3080.
 
 ## Matched author-position agreement pilot
 
@@ -288,7 +303,7 @@ poetry run python -B -m diversity_research.agreement_pilot --output output/agree
 
 `method_coverage.csv` reports status counts. `pairwise_agreement.csv` reports how many positions resolved under both methods, each method alone, or neither method. Agreement and Cohen’s kappa for gender pairs use the jointly resolved denominator. Kappa is blank when it is undefined. `label_crosstabs.csv` lists observed cells on the jointly resolved positions. Cross-family ethnicity comparisons use native-label cross-tabs and leave exact agreement blank pending a crosswalk. A blank field ID in a `field` row denotes missing OpenAlex classification.
 
-The revised pilot matched 10,332 author positions on 2,048 papers. Gender pairs agreed on 98.73% to 100% of jointly resolved positions, with overlap ranging from 630 to 3,757 positions across pairs. These are descriptive results for the sampled positions.
+The revised pilot matched 10,332 author positions on 2,048 papers. Gender pairs agreed on 98.73% to 100% of jointly resolved positions, with overlap ranging from 630 to 3,757 positions across pairs. These are descriptive results for the sampled positions. Corpus-wide agreement requires joining the full WGND, Author-ity, and Ethnicolr outputs on `(doi, author_index)`.
 
 ## Study design proposals
 

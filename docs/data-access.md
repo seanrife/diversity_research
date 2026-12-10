@@ -21,7 +21,7 @@ An authorized researcher can prepend a private `WITH` clause that maps source id
 | `work_identifiers` | `work_key` is the DOI, `source_provider` is the work's metadata source, `author_payload` contains the author data, and `publication_year` is the publication year. |
 | `statement_summaries` | `work_key` is the DOI. `support_count`, `contrast_count`, `mention_count`, and `statement_count` are the stored supporting, contradicting, mentioning, and total statement counts. |
 
-The query exports `doi`, `authors`, `year`, `supporting`, `contradicting`, `mentioning`, and `total`. It selects Crossref-sourced works with a matching statement summary. Explicit zero counts and nulls in matching rows are preserved. The query carries through the stored total. [Citation export SQL](../sql/export_citations.sql)
+The query exports `doi`, `authors`, `year`, `supporting`, `contradicting`, `mentioning`, and `total`. It selects Crossref-sourced works with a matching statement summary. Explicit zero counts and nulls in matching rows are preserved. The current snapshot contains zero rows with `total == 0`. The stored counts lack citing-event dates, so constructing a fixed citation follow-up window requires dated citation data. [Citation export SQL](../sql/export_citations.sql)
 
 The earlier Scite topic export query is retained for reproducing historical runs. [Historical Scite topic export SQL](../sql/export_fields.sql)
 
@@ -31,4 +31,4 @@ From the repository root, verify an authorized copy with `make verify-inputs`. P
 
 To reconstruct the Parquets from upstream data, recover the export or conversion code and exact inputs, including any filtering, type conversions, ordering, and row-group settings. The current manifest supports reproducing the run from the exact local files. For a different snapshot, use separately versioned inputs and expected results so it can be identified in the audit.
 
-The citation export, author-position lookups, and full enriched files require authorized storage. The synthetic workflow is the reproducibility check available to researchers without access to those inputs.
+The citation export, author-position lookups, and full enriched files require authorized storage. The Git-ignored `output/target_dois.csv` is generated locally from the citation export and contains DOI values only. It identifies papers for a prospective OpenAlex authorship lookup. The synthetic workflow is the reproducibility check available to researchers without access to the underlying research inputs. [DOI target generation](methods.md#dois-for-author-name-enrichment)
