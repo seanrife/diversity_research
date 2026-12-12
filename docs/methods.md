@@ -215,6 +215,41 @@ The command writes an owner-only `output/target_dois.csv` with one `doi` column.
 
 The completed CSV contains **17,939,167 DOIs (25.68% of the export)**. An independent count found 17,396,965 papers with an incomplete author entry and 542,202 with an empty author list. The CSV is the input list for a prospective OpenAlex authorship lookup.
 
+## Merge OpenAlex author names
+
+The works query exports `doi` and the ordered `author_ids` list, including any null ID slots. Place the returned shards under `data/` as `doi_authors*.parquet` or adapt the glob in the names query. Run the names query in DuckDB against the authors from the same OpenAlex snapshot. It selects `author_id`, `display_name`, and `orcid` for the IDs present in those shards. Record the snapshot release alongside the local extracts. [Works query](../sql/get_name_supplement_oa.sql) · [Author names query](../sql/get_author_names_oa.sql) · [OpenAlex snapshot and authorship documentation](https://help.openalex.org/access/snapshot/) · [Author attributes](https://help.openalex.org/data/authors/)
+
+```sh
+poetry run python -B -m diversity_research.merge_openalex_authors \
+  --doi-authors data/doi_authors*.parquet \
+  --author-names data/openalex_author_names.parquet
+```
+
+The merge uses `data/citations.parquet` by default and publishes a private `output/citations_with_openalex_authors.parquet`. Provide `--citations` and `--output` for a bounded pilot or a different path. The output keeps citation rows, DOI order, and citation counts. `openalex_authors` holds the ordered profile IDs, display names, and normalized ORCIDs. `openalex_name_status` records the paper-level result, and `authors_original` stores the old JSON byline where `authors` was edited. Missing citation bylines and unequal byline lengths retain the available OpenAlex names in `openalex_authors` for review.
+
+The merge fills an incomplete structured name only at an aligned position with compatible name evidence or a matching ORCID. It checks known name parts, rejects conflicting ORCIDs, and leaves ambiguous matches and conflicting snapshot records unresolved. It keeps existing author attributes and records source checksums, matching outcomes, and supplemented-position counts in the Parquet footer.
+
+### Recover missing bylines from existing OpenAlex display names
+
+```sh
+poetry run python -B -m diversity_research.recover_openalex_bylines \
+  --output output/openalex_recovered_bylines.parquet
+```
+
+The command reads the merged citation export. It recovers a missing Scite byline when every OpenAlex author position has a display name and another aligned citation record provides a unique structured split for the same OpenAlex author ID and normalized display name. It uses original Scite names as evidence, checks any ORCID present in both records, and preserves the OpenAlex byline order. Use `--pilot-groups N` in place of `--output` for a read-only pilot across N evenly spaced row groups. The audit also counts how many candidates would be covered by allowing uncorroborated two-word alphabetic display names, excluding initials and conflicting splits.
+
+The owner-only overlay contains one row per recovered DOI. Use a left join to apply the recovered `authors`, `authors_original`, and `openalex_name_status` fields. The merged citation file supplies the raw OpenAlex profiles and citation metadata.
+
+```sql
+SELECT c.* REPLACE (
+    COALESCE(b.authors, c.authors) AS authors,
+    CASE WHEN b.doi IS NULL THEN c.authors_original ELSE b.authors_original END AS authors_original,
+    COALESCE(b.openalex_name_status, c.openalex_name_status) AS openalex_name_status
+)
+FROM read_parquet('output/citations_with_openalex_authors.parquet') AS c
+LEFT JOIN read_parquet('output/openalex_recovered_bylines.parquet') AS b USING (doi);
+```
+
 ## Citations with OpenAlex fields
 
 ```sh
