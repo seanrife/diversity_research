@@ -36,3 +36,18 @@ To reconstruct the Parquets from upstream data, recover the export or conversion
 The [reported-run manifest](../config/reported-runs.toml) points to the OpenAlex works and profile extracts used for the canonical-name merge, the derived byline artifacts, and the Ethnicolr model and pilot inputs. Request exact copies where access is required and compare their SHA-256 checksums against the manifest. A new fetch from the live OpenAlex snapshot may return different records. The release identifiers for the original works and profile extracts were not recorded, so the archived files and their hashes identify those inputs.
 
 The citation export, author-position lookups, and full enriched files require authorized storage. The Git-ignored `output/target_dois.csv` is generated locally from the citation export and contains DOI values only. The synthetic workflow is the reproducibility check available to researchers without access to the underlying research inputs. [DOI target generation](methods.md#dois-for-author-name-enrichment)
+
+### First OpenAlex author-data pull
+
+The researcher confirmed that the first round was pulled using DuckDB on a university laptop. The archived works shards, their consolidated Parquet, and the author-profile Parquet all report DuckDB v2.0.1 (build `8d78114e90`) as the writer.
+
+1. Filtered the public OpenAlex works snapshot to the 17,939,167 original DOI targets and retained ordered author IDs, including null positions. The 1,898 local shards in `output/doi_authors_parts/` were consolidated into `data/doi_authors.parquet`. The shards and consolidated file agree on the row count and order-independent checks of the DOI and author-ID lists. The file contains 17,738,281 rows covering 17,713,815 distinct DOIs.
+2. Looked up the distinct IDs from those bylines against the public OpenAlex authors snapshot. `data/openalex_author_names.parquet` contains 13,406,451 author profiles with `author_id`, canonical `display_name`, and `orcid`. These two Parquets are the exact inputs to the original canonical-name merge. [Artifact hashes and sources](../config/reported-runs.toml)
+
+The original query projections are available in Git. The current SQL includes extra fields for later retrieval. The precise laptop command lines, execution-time checkout, and upstream snapshot releases remain unverified.
+
+```sh
+git show f061dff:sql/load_dois_need_names.sql
+git show f061dff:sql/get_name_supplement_oa.sql
+git show af59f7c:sql/get_author_names_oa.sql
+```

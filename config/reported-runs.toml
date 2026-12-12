@@ -21,14 +21,28 @@ path = "data/doi_authors.parquet"
 sha256 = "b795d083d3f7d97601977785be1f50968ab251b42146e76a9d037ec80fd12f06"
 rows = 17738281
 distinct_dois = 17713815
+row_groups = 144
 columns = ["doi", "author_ids"]
+input_dois = "runs.scite_byline_coverage"
+source = "s3://openalex/data/parquet/works/*/*.parquet"
+query_reference = "f061dff098fd2d58fcbadc58325abc7fe2f1edeb:sql/get_name_supplement_oa.sql"
+pull_environment = "DuckDB on the university laptop, confirmed by the researcher."
+parquet_writer = "DuckDB version v2.0.1 (build 8d78114e90)"
+local_shards = "output/doi_authors_parts/*.parquet"
+local_shard_count = 1898
 snapshot = "OpenAlex works Parquet snapshot. Exact release was not recorded."
 
 [artifacts.openalex_profiles]
 path = "data/openalex_author_names.parquet"
 sha256 = "46eee79ea9d3f4db159ed1b3b5f5abefca658925063a8b7c6d725754f748e61f"
 rows = 13406451
+row_groups = 111
 columns = ["author_id", "display_name", "orcid"]
+input_author_ids = "artifacts.openalex_works"
+source = "s3://openalex/data/parquet/authors/*/*.parquet"
+query_reference = "af59f7ce68633d757e121eba52219388045b3d77:sql/get_author_names_oa.sql"
+pull_environment = "DuckDB on the university laptop, confirmed by the researcher."
+parquet_writer = "DuckDB version v2.0.1 (build 8d78114e90)"
 snapshot = "OpenAlex authors Parquet snapshot. Exact release was not recorded."
 
 [artifacts.ethnicolr_full_name_model]
