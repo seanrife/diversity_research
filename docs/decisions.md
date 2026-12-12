@@ -1,0 +1,24 @@
+# Research decisions and open questions
+
+The study asks how name-based measures of team diversity relate to visibility and evidential reception in Scite. The design is observational. Supporting and contrasting statements measure how papers are cited. Name associations come from lookup tables or models, with inferred demographic labels kept in authorized storage. [Methods](methods.md) · [Data access](data-access.md)
+
+## Decisions for the completed runs
+
+| When | Decision | Rationale and consequence |
+| --- | --- | --- |
+| December 2026, initial export | Use the project's Scite export of Crossref-sourced DOIs with a matching citation-statement summary. | This defines the snapshot used for the existing runs. It contains no rows with stored `total = 0` and lacks citing-event dates. An analysis of uncited papers or fixed citation windows requires additional data. [Export definition](data-access.md#recreate-the-scite-citation-and-authorship-export) |
+| December 2026, baseline build | Keep WGND and Ethnea as separate name-association measures. Preserve unknown and ambiguous outcomes and retain the full paper file. | Missing associations affect coverage. The smaller minified file selects papers with a resolved name association, so analyses using it have a different denominator. [Paper-level methods](methods.md#minified-diversity-data) |
+| December 9, 2026 | Replace stale Scite field assignments with a direct OpenAlex DOI-to-field export. | Use the OpenAlex field codebook. A DOI with conflicting valid field assignments receives a missing field. The earlier Scite SQL and field artifact remain useful for tracing the historical run. [Field join](methods.md#citations-with-openalex-fields) |
+| December 10, 2026 | Align the given-name methods where possible and use the Ethnicolr full-name model for the comparison. | WGND, SexMac, and SSNgender use given-name evidence under comparable lookup rules. Ethnea, Genni, EthnicSeer, and the selected Ethnicolr model use full-name evidence. The earlier Ethnicolr surname pilot remains an exploratory result. The matched pilot compares author positions and reports the jointly resolved denominator. [Author-ity rules](methods.md#author-ity-comparison-pilot) · [Agreement pilot](methods.md#matched-author-position-agreement-pilot) |
+| December 11, 2026 | Enrich original Scite bylines with canonical OpenAlex profile names, then recover missing bylines where another Scite record corroborates the name split for the same OpenAlex author ID. | The merge retains source names and uses compatibility and ambiguity checks. Recovery requires a supported split for every author position on the paper. The two-word parsing count is exploratory. Existing classifier results were produced on the original Scite names. [OpenAlex merge](methods.md#merge-openalex-author-names) · [Coverage audit](methods.md#reproduce-byline-coverage) |
+| December 12, 2026 | Add raw paper-byline names and alternate profile names to the OpenAlex export queries. | These fields are additional evidence for future enrichment. The recorded coverage through the recovery pass uses the original ID and canonical-name extracts. The gains from the added fields remain to be measured. [OpenAlex exports](methods.md#merge-openalex-author-names) |
+
+The [reported-run manifest](../config/reported-runs.toml) records the available evidence for the numbers from these runs. The main [run map](../README.md#run-order-for-a-new-enriched-analysis) follows data dependencies. Git history records the order in which the implementation changed.
+
+## Open study design decisions
+
+- **Population and follow-up.** Choose publication years, document types, team-size criteria, and the citation window. The earlier proposals include mature cohorts and fixed follow-up periods. The available Scite snapshot supplies aggregate counts without citation dates.
+- **Demographic measurement.** Choose primary measures and the treatment of ambiguous and unavailable names. Cross-method ethnicity agreement needs a documented label crosswalk. The current comparison retains native ethnicity labels in cross-tabulations.
+- **Outcomes and estimands.** Specify whether an outcome counts citation statements or unique citing papers, how to handle papers with no statements, and which covariates and sensitivity analyses belong in the model.
+- **Coverage and selection.** Decide how to handle incomplete bylines and classification abstentions. Compare coverage across years, fields, and team sizes before choosing any coverage-based inclusion rule. Retain the full denominator and report exclusions.
+- **Further OpenAlex enrichment.** Compare additional byline and profile evidence on a bounded sample of unresolved records. Record the incremental gains in complete paper bylines and the gains in individual author positions separately.

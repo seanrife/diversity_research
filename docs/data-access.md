@@ -1,6 +1,6 @@
 # Data access and provenance
 
-The pipeline reads four immutable Parquet snapshots and a versioned field codebook CSV. Request authorized copies of the Parquets from the project data custodian and place them at the paths in the input manifest. The manifest records the SHA-256 checksum and row count of each input, plus the schema and row group count for each Parquet. The field codebook is tracked in Git. Large inputs and generated results stay in Git-ignored paths. [Input manifest](../config/inputs.toml)
+The baseline workflow reads four immutable Parquet snapshots and a versioned field codebook CSV. Request authorized copies of the Parquets from the project data custodian and place them at the paths in the input manifest. The manifest records the SHA-256 checksum and row count of each input, plus the schema and row group count for each Parquet. The field codebook is tracked in Git. Parquet inputs and generated results use Git-ignored paths. [Baseline input manifest](../config/inputs.toml)
 
 | Input | Source and access |
 | --- | --- |
@@ -31,4 +31,8 @@ From the repository root, verify an authorized copy with `make verify-inputs`. P
 
 To reconstruct the Parquets from upstream data, recover the export or conversion code and exact inputs, including any filtering, type conversions, ordering, and row-group settings. The current manifest supports reproducing the run from the exact local files. For a different snapshot, use separately versioned inputs and expected results so it can be identified in the audit.
 
-The citation export, author-position lookups, and full enriched files require authorized storage. The Git-ignored `output/target_dois.csv` is generated locally from the citation export and contains DOI values only. It identifies papers for a prospective OpenAlex authorship lookup. The synthetic workflow is the reproducibility check available to researchers without access to the underlying research inputs. [DOI target generation](methods.md#dois-for-author-name-enrichment)
+## Verify the comparison and enrichment artifacts
+
+The [reported-run manifest](../config/reported-runs.toml) points to the OpenAlex works and profile extracts used for the canonical-name merge, the derived byline artifacts, and the Ethnicolr model and pilot inputs. Request exact copies where access is required and compare their SHA-256 checksums against the manifest. A new fetch from the live OpenAlex snapshot may return different records. The release identifiers for the original works and profile extracts were not recorded, so the archived files and their hashes identify those inputs.
+
+The citation export, author-position lookups, and full enriched files require authorized storage. The Git-ignored `output/target_dois.csv` is generated locally from the citation export and contains DOI values only. The synthetic workflow is the reproducibility check available to researchers without access to the underlying research inputs. [DOI target generation](methods.md#dois-for-author-name-enrichment)

@@ -7,7 +7,8 @@ COPY (
                          replace(a.author.id, 'https://openalex.org/A', '')
                          AS UBIGINT
                      )
-                 ) AS author_ids
+                 ) AS author_ids,
+                 list_transform(w.authorships, lambda a: a.raw_author_name) AS raw_author_names
              FROM read_parquet(
                  's3://openalex/data/parquet/works/*/*.parquet'
              ) AS w

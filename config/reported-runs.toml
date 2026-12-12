@@ -1,0 +1,190 @@
+# Paths are relative to the repository root. These entries describe aggregate results.
+# code_reference identifies the checked-in implementation. The historical run audits
+# do not establish the checkout revision or dirty state at execution time.
+schema_version = 1
+baseline_inputs = "config/inputs.toml"
+python_dependency_lock = "poetry.lock"
+
+[environment]
+python = "3.15.2"
+pyarrow = "26.0.1"
+poetry_setup = "1.5.1"
+
+[artifacts.pre_enrichment_fields]
+path = "output/citations_with_wgnd_ethnea_openalex_fields.parquet"
+sha256 = "98e3ead2a31cea768ccac145a6cc09b907c9a7f16c79fb2b5ecf833e65a8d438"
+rows = 69851862
+row_groups = 578
+
+[artifacts.openalex_works]
+path = "data/doi_authors.parquet"
+sha256 = "b795d083d3f7d97601977785be1f50968ab251b42146e76a9d037ec80fd12f06"
+rows = 17738281
+distinct_dois = 17713815
+columns = ["doi", "author_ids"]
+snapshot = "OpenAlex works Parquet snapshot. Exact release was not recorded."
+
+[artifacts.openalex_profiles]
+path = "data/openalex_author_names.parquet"
+sha256 = "46eee79ea9d3f4db159ed1b3b5f5abefca658925063a8b7c6d725754f748e61f"
+rows = 13406451
+columns = ["author_id", "display_name", "orcid"]
+snapshot = "OpenAlex authors Parquet snapshot. Exact release was not recorded."
+
+[artifacts.ethnicolr_full_name_model]
+package = "ethnicolr 2.1.0"
+source = "https://huggingface.co/gojiberries/ethnicolr"
+artifact_commit = "0b89b64ea7b8ace75917ab3681e0358e08ed6a5c"
+model_revision = "sha256:c60b57664f10bc0c6091abb2102e887b761a9d18237164c7777e46683bb57d16"
+weight_path = "data/ethnicolr/wiki/lstm/wiki_name_lstm_pt.pt"
+sha256 = { "wiki_name_lstm_pt.pt" = "cf643ee2e3d52d81902fa6b754671ea7436258d4f9699a96c13cb2b498fffc96", "wiki_name_labels_pt.json" = "04b95f0da8005b31705c987bfc3afa49bce737a7ff0089f87fb890b8f4cb805e", "wiki_name_stats_pt.json" = "a9ab8f8d0a4333b9be098e9e19bbf29cb09bb1163d9e0b51aec00935e467d094", "wiki_name_vocab_pt.json" = "7df92fa80687bc4e3dd2844efb21d392d0f6a6bbe38175debeaefa1836f5b9f1" }
+
+[runs.baseline_workflow]
+status = "Recipe verified with synthetic inputs. The historical corpus stages below have separate audits."
+code_reference = "af59f7ce68633d757e121eba52219388045b3d77"
+command = "make full"
+inputs = ["inputs.citations", "inputs.wgnd", "inputs.ethnea", "inputs.fields", "inputs.field_catalog"]
+settings = "config/full.toml"
+output = "output/reproduction/"
+audit = "output/reproduction/run_audit.json"
+expected = { citation_rows = 69851862, field_matches = 68715934 }
+
+[runs.baseline_wgnd]
+code_reference = "eef6b41604e9fd2c4415d316de750ef0a38b2946"
+command = "poetry run python -B -m diversity_research.full_wgnd --workers 9 --output output/wgnd/full_by_doi"
+inputs = ["inputs.citations", "inputs.wgnd"]
+output = "output/wgnd/full_by_doi/"
+audit = "output/wgnd/full_by_doi/_audit.json"
+denominator = "All original Scite author positions, including unresolved names."
+counts = { citation_rows = 69851862, author_positions = 301482709, resolved = 61303510, male = 41569507, female = 19734003 }
+
+[runs.baseline_paper_summaries]
+code_reference = "af59f7ce68633d757e121eba52219388045b3d77"
+commands = [
+    "poetry run python -B -m diversity_research.merge_wgnd --workers 8",
+    "poetry run python -B -m diversity_research.merge_ethnea --workers 9 --output output/citations_with_wgnd_ethnea.parquet",
+]
+inputs = ["inputs.citations", "runs.baseline_wgnd", "inputs.ethnea"]
+outputs = ["output/wgnd/citations_with_wgnd.parquet", "output/citations_with_wgnd_ethnea.parquet"]
+wgnd_summary_sha256 = "4ecd60a019f0895a19b9723d2c66ad081378c7b7f9242b3944e18edc8090e319"
+ethnea_summary_sha256 = "069a3c7ab68a58163cc9f7c5cdaae289f4791a852e293dc52a8a175b458d06cf"
+audit = "wgnd_merge_audit and ethnea_merge_audit. The latter is retained in the downstream field artifact if the intermediate is unavailable."
+denominator = "All source DOI rows for paper summaries and all author positions for name associations."
+counts = { citation_rows = 69851862, author_positions = 301482709, ethnea_resolved = 80897493, ethnea_ambiguous = 5850087 }
+
+[runs.openalex_field_refresh]
+code_reference = "1c6600ac274ed20bcc1835ff49d7aa493b6fb75c"
+command = "poetry run python -B -m diversity_research.merge_fields --citations output/citations_with_wgnd_ethnea_fields.parquet --output output/citations_with_wgnd_ethnea_openalex_fields.parquet"
+inputs = ["inputs.fields", "inputs.field_catalog"]
+prior_scite_field_export = "output/citations_with_wgnd_ethnea_fields.parquet"
+prior_export_sha256 = "8bd921447480f39a08d707fc56385afc0a1108838254a9b56d431f98814ea5d8"
+output = "artifacts.pre_enrichment_fields"
+audit = "Parquet footer fields_merge_audit"
+denominator = "All citation DOI rows. Conflicting valid field assignments remain missing."
+counts = { citation_rows = 69851862, matched = 68715934, missing = 1135928, conflicting_assignments = 8494, invalid_mapping_rows = 4004 }
+
+[runs.field_join_pilot]
+status = "Historical bounded check documented in the methods. Sample files and exact invocation were not archived."
+code_reference = "1c6600ac274ed20bcc1835ff49d7aa493b6fb75c"
+inputs = ["inputs.fields", "inputs.field_catalog", "runs.openalex_field_refresh.prior_scite_field_export"]
+settings = "Up to 16,384 rows from each of eight evenly spaced row groups in each input, including its first and last groups."
+denominator = "Sampled citation rows matched against sampled field-map rows."
+counts = { citation_rows = 131072, mapping_rows = 118191, matched = 68, distinct_matched_fields = 15, blank_mapping_dois = 1 }
+
+[runs.baseline_minified]
+code_reference = "af59f7ce68633d757e121eba52219388045b3d77"
+command = "poetry run python -B -m diversity_research.minify_diversity"
+inputs = ["runs.baseline_paper_summaries"]
+output = "output/diversity_minified.parquet"
+sha256 = "bffb8049c75495b37b583b5294a19601a4596ec7fa0c95c96199598d5d21ca35"
+audit = "Parquet row count and retained upstream summary audits"
+denominator = "All baseline DOI rows before selection on resolved WGND or Ethnea associations."
+counts = { citation_rows = 69851862, retained_rows = 42080220 }
+
+[runs.full_authority]
+code_reference = "24af8d378b58f92ddb744b3d1a6765f0e7bb91a7"
+command = "poetry run python -B -m diversity_research.full_authority --workers 2 --citations output/citations_with_wgnd_ethnea_openalex_fields.parquet --output output/ethnea/full_authority_by_doi"
+inputs = ["artifacts.pre_enrichment_fields", "inputs.ethnea"]
+output = "output/ethnea/full_authority_by_doi/"
+audit = "output/ethnea/full_authority_by_doi/_audit.json"
+denominator = "All original Scite author positions. OpenAlex is used for field assignments in this input."
+counts = { citation_rows = 69851862, author_positions = 301482709, ethnea = 80897493, genni = 60411363, sexmac = 139616462, ssngender = 137652911, ethnicseer = 85592163 }
+
+[runs.ethnea_pilot]
+status = "Historical standalone pilot. The reported aggregate counts are also documented in the matched Author-ity pilot."
+code_reference = "008a4d7f701515fcefaa8b6af5c2292b94a7b5a1"
+command = "poetry run python -B -m diversity_research.ethnea_pilot --seed 20261206 --row-groups 8 --rows-per-group 256"
+inputs = ["inputs.citations", "inputs.ethnea"]
+output = "Aggregate command output; reported counts are in docs/methods.md."
+denominator = "Original Scite author positions in the sample."
+counts = { sampled_papers = 2048, author_positions = 10332, resolved = 2727, exact_matches = 2710, initial_fallback_matches = 17 }
+
+[runs.full_ethnicolr]
+code_reference = "dfdebb850e8ea35560422f8f73e69a4be95cb11c"
+command = "OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 poetry run python -B -m diversity_research.full_ethnicolr --device cuda --output output/ethnicolr/wikipedia-full-name"
+inputs = ["inputs.citations", "artifacts.ethnicolr_full_name_model"]
+output = "output/ethnicolr/wikipedia-full-name/"
+audit = "output/ethnicolr/wikipedia-full-name/_audit.json"
+settings = { torch = "2.15.0", cuda = "13.2", gpu = "NVIDIA GeForce RTX 3080", batch_size = 1024, partitions = 256 }
+denominator = "All original Scite author positions for score coverage. Use scored positions for the fraction with multiple labels in the prediction set."
+counts = { citation_rows = 69851862, author_positions = 301482709, scored = 233711878, multiple_label_prediction_sets = 210993141 }
+
+[runs.matched_agreement_pilot]
+code_reference = "24af8d378b58f92ddb744b3d1a6765f0e7bb91a7"
+commands = [
+    "poetry run python -B -m diversity_research.wgnd_pilot --seed 20261206 --row-groups 8 --rows-per-group 256 --output output/wgnd/pilot_by_doi.parquet",
+    "poetry run python -B -m diversity_research.ethnea_pilot --include-authority-methods --citations output/citations_with_wgnd_ethnea_openalex_fields.parquet --row-groups 8 --rows-per-group 256 --seed 20261206 --output output/ethnea/author-ity_given_name_pilot_by_doi.parquet",
+    "OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 poetry run python -B -m diversity_research.ethnicolr_pilot --device cpu --citations output/citations_with_wgnd_ethnea_openalex_fields.parquet --row-groups 8 --rows-per-group 256 --seed 20261206 --model wikipedia-full-name --output output/agreement/ethnicolr-full-name.parquet",
+    "poetry run python -B -m diversity_research.agreement_pilot --output output/agreement/given_name_pilot",
+]
+inputs = ["inputs.citations", "inputs.wgnd", "inputs.ethnea", "artifacts.pre_enrichment_fields", "artifacts.ethnicolr_full_name_model"]
+output = "output/agreement/given_name_pilot/"
+audit = "output/agreement/given_name_pilot/audit.json"
+settings = { seed = 20261206, row_groups = [23, 71, 251, 277, 325, 356, 397, 557], rows_per_group = 256, ethnicolr_device = "cpu" }
+denominator = "Aligned original Scite author positions for coverage. Pair-specific jointly resolved positions for gender agreement and kappa."
+counts = { sampled_papers = 2048, author_positions = 10332, wgnd = 1874, ethnea = 2727, genni = 1988, sexmac = 4350, ssngender = 4238, ethnicseer = 2873, ethnicolr = 7381, ethnicolr_multiple_label_sets = 6590, minimum_gender_pair_overlap = 630, maximum_gender_pair_overlap = 3757 }
+pilot_output_sha256 = { wgnd = "1bc6764e5197425321a2ec56ee00ae4f53c868b0e5cfdba33062d7a2ae3c0075", authority = "d2f8cfef6792a8400e0d6be735df01b991008fd006467bcb1c7d31b349bf32da", ethnicolr = "5100e938596cd3826cd21da108ab5980a4f8748cac8de6a1c7b372067eb6818f" }
+report_sha256 = { method_coverage = "d46516a837e885d4f24f4ef42e29ea0c1880768d32876f484055d4c0f0bc14cf", pairwise_agreement = "a99a3758a79affe06199600936272afed1d170961ff14f995341e52fa71d2677", label_crosstabs = "1e4062e37a6dbadd1903b31448afad1407a231ad12fb7ddd5f182f4e494d6ad0" }
+
+[runs.ethnicolr_surname_pilot]
+status = "Historical exploratory run"
+code_reference = "8b5617492a008ce46ff865e73110361297bbf62e"
+command = "OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 poetry run python -B -m diversity_research.ethnicolr_pilot --citations output/citations_with_wgnd_ethnea_openalex_fields.parquet --model wikipedia-surname --output output/agreement/ethnicolr-surname.parquet"
+inputs = ["artifacts.pre_enrichment_fields"]
+model_revision = "sha256:acaad35e3f01fcfd96fc9ea769b303d9fa97c931707c79fec404f3920d632a56"
+weight_sha256 = "1683e4ab5fb1b0007937f01e066419f7f2926932a1d720ce0a1c6f5315da77a9"
+settings = { seed = 20261206, row_groups = [23, 71, 251, 277, 325, 356, 397, 557], rows_per_group = 256, device = "cpu" }
+output = "output/agreement/ethnicolr-surname.parquet"
+sha256 = "31010cd3426d54995995c5ba3b1dbd42e94978c689131c01eb22d35be4de7ea9"
+audit = "Parquet footer ethnicolr_pilot_audit"
+denominator = "All matched sample author positions for score coverage."
+counts = { sampled_papers = 2048, author_positions = 10332, scored = 10298, multiple_label_prediction_sets = 9838 }
+
+[runs.scite_byline_coverage]
+code_reference = "24af8d378b58f92ddb744b3d1a6765f0e7bb91a7"
+command = "poetry run python -B -m diversity_research.target_dois"
+inputs = ["inputs.citations"]
+output = "output/target_dois.csv"
+sha256 = "36c36da13e96a700f4ee490008d35efc6d9af30365e18f5d47edbdb0c9d19205"
+denominator = "All unique citation DOIs. A complete paper has a nonempty byline and usable given and family names for every author position."
+counts = { citation_dois = 69851862, complete = 51912695, incomplete = 17939167, empty_bylines = 542202, incomplete_entries = 17396965 }
+
+[runs.canonical_name_merge]
+code_reference = "af59f7ce68633d757e121eba52219388045b3d77"
+command = "poetry run python -B -m diversity_research.merge_openalex_authors --citations data/citations.parquet --doi-authors data/doi_authors.parquet --author-names data/openalex_author_names.parquet --output output/citations_with_openalex_authors.parquet"
+inputs = ["inputs.citations", "artifacts.openalex_works", "artifacts.openalex_profiles"]
+output = "output/citations_with_openalex_authors.parquet"
+sha256 = "bfd6421d99932bbfba1b3a51d1a300c169bb47852567bb68e0802bc48c63cbd2"
+audit = "Parquet footer openalex_author_merge_audit and the separate byline completeness count"
+denominator = "All unique citation DOIs for complete bylines. Supplemented papers have at least one author position changed."
+counts = { citation_dois = 69851862, target_dois = 17939167, complete = 55873633, newly_complete = 3960938, supplemented_papers = 11382156, supplemented_positions = 28590807 }
+
+[runs.recovered_bylines]
+code_reference = "af59f7ce68633d757e121eba52219388045b3d77"
+command = "poetry run python -B -m diversity_research.recover_openalex_bylines --output output/openalex_recovered_bylines.parquet"
+inputs = ["runs.canonical_name_merge"]
+output = "output/openalex_recovered_bylines.parquet"
+sha256 = "02184d251f513a0a0462c361a4ceab61618a3336cb771d2f344c2cadb22df7e7"
+audit = "Parquet footer openalex_byline_recovery_audit and the DOI join coverage check"
+denominator = "All unique citation DOIs after the overlay. Candidate papers have missing Scite bylines and a display name for each recorded OpenAlex position."
+counts = { citation_dois = 69851862, candidate_dois = 212365, complete = 55915471, newly_complete = 41838, recovered_positions = 63410, complete_in_two_word_scenario = 55967514 }

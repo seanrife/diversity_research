@@ -2,6 +2,8 @@
 
 The data preparation pipeline records demographic name associations. Coverage measures lookup yield, and author identities and classifier accuracy remain unverified. The combined paper-level files preserve the citation rows and leave unresolved associations missing. The current snapshot contains zero records with a stored `total` of zero. The minified export has its own coverage filter and denominator. [Citation export and data access](data-access.md#recreate-the-scite-citation-and-authorship-export)
 
+The [README run map](../README.md#choose-the-result-to-reproduce) shows which commands reproduce each result. The [reported-run manifest](../config/reported-runs.toml) records commands, input and artifact hashes where available, and counts with their denominators. A `code_reference` identifies the relevant committed implementation. The older audits leave the execution-time revision and working-tree state unverified. [Research decisions and open questions](decisions.md)
+
 ## WGND given-name pilot
 
 `data/wgnd.parquet` has 5,016,972 rows with `name`, `code`, `gender`, `wgt`, `nobs`, and `src`. Its schema and row count match the WGND 2.0 source-level table. Harvard Dataverse lists release 1.1 under CC0 1.0. The local Parquet SHA-256 is `5b77ba64689dee810fa5675f4ad82900623d690432740bb8929f3949590d7723`. The conversion history of this Parquet file has yet to be verified. [WGND 2.0 dataset](https://doi.org/10.7910/DVN/MSEGSJ)
@@ -125,7 +127,7 @@ Of the 2,727 associations, 2,710 came from exact matches and 17 came from the in
 
 ### Author-ity comparison pilot
 
-Use the same sampling schedule with the OpenAlex-enriched citation export to attach Genni, SexMac, SSNgender, and EthnicSeer to the Ethnea author-position rows. The owner-only Parquet contains one row per `(doi, author_index)`. The extra columns each contain an `association`, a `status`, and the distinct `source_codes` observed. The audit gives status counts for all five methods, including counts by OpenAlex field ID and for papers with a missing field.
+Use the same sampling schedule with the field-enriched citation export containing the original Scite bylines. The command attaches Genni, SexMac, SSNgender, and EthnicSeer to the Ethnea author-position rows. The owner-only Parquet contains one row per `(doi, author_index)`. The extra columns each contain an `association`, a `status`, and the distinct `source_codes` observed. The audit gives status counts for all five methods, including counts by OpenAlex field ID and for papers with a missing field.
 
 ```sh
 mkdir -p -m 700 output/ethnea
@@ -152,7 +154,7 @@ The revised run preserved 10,332 unique author positions from 2,048 sampled pape
 
 ### Full Author-ity author-position export
 
-Run from the repository root with the OpenAlex-enriched citations and the local Author-ity source.
+Run from the repository root with the field-enriched citations and the local Author-ity source. The historical run used the original Scite bylines.
 
 ```sh
 poetry run python -B -m diversity_research.full_authority \
@@ -217,7 +219,7 @@ The completed CSV contains **17,939,167 DOIs (25.68% of the export)**. An indepe
 
 ## Merge OpenAlex author names
 
-The works query exports `doi` and the ordered `author_ids` list, including any null ID slots. Place the returned shards under `data/` as `doi_authors*.parquet` or adapt the glob in the names query. Run the names query in DuckDB against the authors from the same OpenAlex snapshot. It selects `author_id`, `display_name`, and `orcid` for the IDs present in those shards. Record the snapshot release alongside the local extracts. [Works query](../sql/get_name_supplement_oa.sql) · [Author names query](../sql/get_author_names_oa.sql) · [OpenAlex snapshot and authorship documentation](https://help.openalex.org/access/snapshot/) · [Author attributes](https://help.openalex.org/data/authors/)
+The works query exports `doi`, ordered `author_ids`, and `raw_author_names` from the work's `authorships[].raw_author_name`. The two lists share the same positions, including authorships with missing IDs or missing names. Place the returned shards under `data/` as `doi_authors*.parquet` or adapt the glob in the names query. Run the names query in DuckDB against the authors from the same OpenAlex snapshot. It selects `author_id`, `display_name`, `orcid`, and `display_name_alternatives` for the IDs present in those shards. Record the snapshot release alongside the local extracts and choose new output paths when refreshing an existing pull. [Works query](../sql/get_name_supplement_oa.sql) · [Author names query](../sql/get_author_names_oa.sql) · [OpenAlex authorship fields](https://help.openalex.org/data/authorships/) · [OpenAlex author fields](https://help.openalex.org/data/authors/)
 
 ```sh
 poetry run python -B -m diversity_research.merge_openalex_authors \
@@ -227,7 +229,7 @@ poetry run python -B -m diversity_research.merge_openalex_authors \
 
 The merge uses `data/citations.parquet` by default and publishes a private `output/citations_with_openalex_authors.parquet`. Provide `--citations` and `--output` for a bounded pilot or a different path. The output keeps citation rows, DOI order, and citation counts. `openalex_authors` holds the ordered profile IDs, display names, and normalized ORCIDs. `openalex_name_status` records the paper-level result, and `authors_original` stores the old JSON byline where `authors` was edited. Missing citation bylines and unequal byline lengths retain the available OpenAlex names in `openalex_authors` for review.
 
-The merge fills an incomplete structured name only at an aligned position with compatible name evidence or a matching ORCID. It checks known name parts, rejects conflicting ORCIDs, and leaves ambiguous matches and conflicting snapshot records unresolved. It keeps existing author attributes and records source checksums, matching outcomes, and supplemented-position counts in the Parquet footer.
+The merge uses canonical profile display names. It fills an incomplete structured name only at an aligned position with compatible name evidence or a matching ORCID. It checks known name parts, rejects conflicting ORCIDs, and leaves ambiguous matches and conflicting snapshot records unresolved. It keeps existing author attributes and records source checksums, matching outcomes, and supplemented-position counts in the Parquet footer. Raw byline names and alternate profile names are retained in the exports for a subsequent comparison.
 
 ### Recover missing bylines from existing OpenAlex display names
 
@@ -249,6 +251,55 @@ SELECT c.* REPLACE (
 FROM read_parquet('output/citations_with_openalex_authors.parquet') AS c
 LEFT JOIN read_parquet('output/openalex_recovered_bylines.parquet') AS b USING (doi);
 ```
+
+### Reproduce byline coverage
+
+Use the original target CSV and the two derived OpenAlex artifacts listed in the [reported-run manifest](../config/reported-runs.toml). Generate a second incomplete-DOI CSV from the canonical-name merge with the same rules used for the original target list. `target_dois` requires a new output path.
+
+```sh
+poetry run python -B -m diversity_research.target_dois \
+  --citations output/citations_with_openalex_authors.parquet \
+  --output output/target_dois_after_canonical_names.csv
+```
+
+In DuckDB, count the incomplete DOI records at each step. Use a semi join to count recovery rows only for papers still incomplete after the canonical-name merge.
+
+```sql
+CREATE TEMP MACRO incomplete_dois(path) AS TABLE
+SELECT doi
+FROM read_csv(path, columns = {'doi': 'VARCHAR'}, header = true,
+              delim = ',', quote = '"', escape = '"', auto_detect = false);
+
+WITH corpus AS (
+    SELECT count(*) AS total FROM read_parquet('data/citations.parquet')
+), canonical_missing AS (
+    SELECT doi FROM incomplete_dois('output/target_dois_after_canonical_names.csv')
+), recovered AS (
+    SELECT count(*) AS papers
+    FROM canonical_missing
+    SEMI JOIN read_parquet('output/openalex_recovered_bylines.parquet') USING (doi)
+), missing_by_stage AS (
+    SELECT 1 AS step, 'Scite' AS stage, count(*) AS missing
+    FROM incomplete_dois('output/target_dois.csv')
+    UNION ALL
+    SELECT 2, 'Canonical OpenAlex names', count(*) FROM canonical_missing
+    UNION ALL
+    SELECT 3, 'OpenAlex byline recovery',
+           (SELECT count(*) FROM canonical_missing) - (SELECT papers FROM recovered)
+)
+SELECT stage, total, total - missing AS complete,
+       round(100.0 * (total - missing) / total, 2) AS complete_pct
+FROM missing_by_stage CROSS JOIN corpus
+ORDER BY step;
+```
+
+| Stage | Complete DOIs | Share of 69,851,862 DOIs |
+| --- | ---: | ---: |
+| Original Scite bylines | 51,912,695 | 74.32% |
+| Canonical OpenAlex name merge | 55,873,633 | 79.99% |
+| OpenAlex recovery overlay | 55,915,471 | 80.05% |
+
+The canonical merge changed at least one author position on 11,382,156 papers. It completed the entire byline on 3,960,938 papers. The overlay recovered 41,838 additional papers and 63,410 author positions. The initial OpenAlex extracts contained IDs and canonical display names. The above results precede the retrieval and evaluation of raw byline names and alternate profile names.
 
 ## Citations with OpenAlex fields
 
@@ -286,7 +337,7 @@ poetry run python -B -m diversity_research.minify_diversity \
 
 The agreement workflow uses the Ethnicolr 2.1.0 full-name model trained on Wikipedia/Wikidata biographies. The 13 labels describe name associations in its training and evaluation populations. The score distributions and reference prediction sets have no established calibration for this citation dataset. [Ethnicolr release](https://pypi.org/project/ethnicolr/2.1.0/) · [Model card and MIT license](https://huggingface.co/gojiberries/ethnicolr)
 
-Download the model weights once into the Git-ignored data directory. The revision below is pinned by Ethnicolr 2.1.0. The pilot verifies the weight's SHA-256, loads the vocabulary, ordered labels, and reference statistics from the locked package, and scores locally. Author data stays on the machine.
+Download the model weights once into the local data directory and keep them out of Git. The revision below is pinned by Ethnicolr 2.1.0. The pilot verifies the weight's SHA-256, loads the vocabulary, ordered labels, and reference statistics from the locked package, and scores locally. Author data stays on the machine.
 
 ```sh
 mkdir -p -m 700 data/ethnicolr/wiki/lstm
