@@ -301,6 +301,25 @@ ORDER BY step;
 
 The canonical merge changed at least one author position on 11,382,156 papers. It completed the entire byline on 3,960,938 papers. The overlay recovered 41,838 additional papers and 63,410 author positions. The initial OpenAlex extracts contained IDs and canonical display names. The above results precede the retrieval and evaluation of raw byline names and alternate profile names.
 
+### Fetch new OpenAlex evidence for remaining gaps
+
+From the repository root, prepare the next round's local targets. The command uses the original DOI target CSV in citation row order and reads both completed enrichment artifacts. It drops already completed bylines, including papers in the recovery overlay. Use a new output directory. A full run records all three input hashes and verifies the merged citation checksum against the overlay. For a bounded local check, add `--max-row-groups 2` and use a separate output directory.
+
+```sh
+poetry run python -B -m diversity_research.prepare_openalex_refresh \
+  --output output/openalex_round2
+```
+
+The owner-only output directory contains `unresolved_dois.parquet`, `profile_ids.parquet`, and `target_audit.json`. `profile_ids.parquet` deduplicates the existing OpenAlex IDs with a compatible profile at a still-incomplete author position. `unresolved_dois.parquet` marks papers with gaps that cannot be targeted using the available aligned IDs, including missing Scite bylines and unequal byline lengths.
+
+Run the targeted snapshot queries in that directory after preparing the lists. Record the OpenAlex snapshot release used for both queries. Each query projects only the added evidence and the keys needed to align it. The target lists restrict which records are exported. The S3 globs may still read snapshot files to find matches.
+
+```sh
+(cd output/openalex_round2 && duckdb -batch -bail < ../../sql/get_openalex_refresh.sql)
+```
+
+The query produces `author_name_variants.parquet` for the selected IDs and `work_raw_bylines.parquet` for the initial work-level targets. The work extract retains work IDs, ordered author IDs and raw names, including null slots. These files supply evidence for the next merge. After evaluating the profile variants, any remaining profile-only gaps can be included in the work-level target list for a follow-up pull.
+
 ## Citations with OpenAlex fields
 
 ```sh

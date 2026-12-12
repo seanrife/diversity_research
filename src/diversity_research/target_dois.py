@@ -20,11 +20,15 @@ from .lib import decode_authors, given_name_query
 _COLUMNS = ["doi", "authors"]
 
 
+def _author_needs_name(author: object) -> bool:
+    return not given_name_query(author).candidates or name_key(author)[0] is None
+
+
 def _paper_status(payload: str | None) -> str:
     status, authors = decode_authors(payload)
     if not authors:
         return status
-    if any(not given_name_query(author).candidates or name_key(author)[0] is None for author in authors):
+    if any(_author_needs_name(author) for author in authors):
         return "incomplete_author"
     return "complete"
 
