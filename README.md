@@ -1,6 +1,6 @@
 # Authorship diversity and citation statements
 
-This repository prepares Scite citation and authorship data to study associations between team diversity and citation statements. It contains data preparation, author-name enrichment, and classifier comparisons. The analysis cohort, citation window, and primary classifiers are still study design decisions. [Methods](docs/methods.md) · [Decision log](docs/decisions.md)
+This repository prepares Scite citation and authorship data to study associations between team diversity and citation statements. It contains data preparation, author-name enrichment, and classifier comparisons. The analysis cohort, citation window, and primary classifiers are still study design decisions. [Project context](PROJECT_CONTEXT.md) · [Methods](docs/methods.md) · [Decision log](docs/decisions.md)
 
 ## Setup and synthetic check
 
