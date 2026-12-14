@@ -24,9 +24,11 @@ distinct_dois = 17713815
 row_groups = 144
 columns = ["doi", "author_ids"]
 input_dois = "runs.scite_byline_coverage"
-source = "s3://openalex/data/parquet/works/*/*.parquet"
-query_reference = "f061dff098fd2d58fcbadc58325abc7fe2f1edeb:sql/get_name_supplement_oa.sql"
-pull_environment = "DuckDB on the university laptop, confirmed by the researcher."
+source = "OpenAlex works Parquet paths supplied in works_files.txt. The original list has not been recovered."
+retrieval_script = "src/diversity_research/get_names_oa.py"
+retrieval_script_sha256 = "f56576c475dec0be71d32a666005dab8a32d798f52fd536e85db9ec72d0bb4d0"
+retrieval_script_status = "Local copy of the Python script written and run outside Git, identified by the researcher."
+pull_environment = "Python with DuckDB on the university laptop. The script processed and wrote one shard at a time."
 parquet_writer = "DuckDB version v2.0.1 (build 8d78114e90)"
 local_shards = "output/doi_authors_parts/*.parquet"
 local_shard_count = 1898
@@ -40,10 +42,28 @@ row_groups = 111
 columns = ["author_id", "display_name", "orcid"]
 input_author_ids = "artifacts.openalex_works"
 source = "s3://openalex/data/parquet/authors/*/*.parquet"
-query_reference = "af59f7ce68633d757e121eba52219388045b3d77:sql/get_author_names_oa.sql"
-pull_environment = "DuckDB on the university laptop, confirmed by the researcher."
+reference_sql = "af59f7ce68633d757e121eba52219388045b3d77:sql/get_author_names_oa.sql"
+pull_environment = "DuckDB writer confirmed from the file. The exact author-profile retrieval invocation is unverified."
 parquet_writer = "DuckDB version v2.0.1 (build 8d78114e90)"
 snapshot = "OpenAlex authors Parquet snapshot. Exact release was not recorded."
+
+[artifacts.openalex_round2_work_parts]
+path = "output/openalex_round2/parts/"
+manifest = "output/openalex_round2/parts/manifest.json"
+manifest_sha256 = "97541df5529c8954d47777a397c01d45ee6e1f998be485077162913e5e40a2d0"
+retrieval_script = "src/diversity_research/get_names_oa_round2.py"
+retrieval_script_sha256 = "edf64b6aede3f38b27c95f0fd0cfe97823fced5201102832a0c1967d34cf6371"
+target_sha256 = "ed151d229972d219735c7cdbf684f5c7c339bbc1b06e248eb1f8136061f982da"
+manifest_created_utc = "2026-12-12T22:20:16.931148+00:00"
+source = "s3://openalex/data/parquet/works/*/*.parquet"
+duckdb_version = "2.0.1"
+source_files = 1898
+batch_size = 10
+parts = 190
+rows = 8773831
+exact_target_dois_matched = 8752524
+target_dois = 8977875
+observations = "One returned DOI was shortened by replacing all occurrences of the DOI URL prefix. Correct the key during consolidation."
 
 [artifacts.ethnicolr_full_name_model]
 package = "ethnicolr 2.1.0"
@@ -202,3 +222,136 @@ sha256 = "02184d251f513a0a0462c361a4ceab61618a3336cb771d2f344c2cadb22df7e7"
 audit = "Parquet footer openalex_byline_recovery_audit and the DOI join coverage check"
 denominator = "All unique citation DOIs after the overlay. Candidate papers have missing Scite bylines and a display name for each recorded OpenAlex position."
 counts = { citation_dois = 69851862, candidate_dois = 212365, complete = 55915471, newly_complete = 41838, recovered_positions = 63410, complete_in_two_word_scenario = 55967514 }
+
+[runs.openalex_round2_merge]
+implementation = "src/diversity_research/merge_openalex_round2.py"
+implementation_sha256 = "4cc64434ddce4d504cdcaa7fff5a005608b5df6cb67680b3814b17d3bb145af9"
+command = "poetry run python -B -m diversity_research.merge_openalex_round2 --workers 8"
+inputs = ["runs.canonical_name_merge", "runs.recovered_bylines", "artifacts.openalex_round2_work_parts"]
+additional_input_sha256 = { "output/openalex_round2/author_name_variants.parquet" = "021da057ad2b1e956bf57e27e3b308ccadedc37cd3a8584013c4f0a7fe697d99", "output/openalex_round2/unresolved_dois.parquet" = "f238183b95e69fe64a46e4ebe65176323eb7ad366882249af81dd2c3fbe66300" }
+output = "output/openalex_round2/byline_updates.parquet"
+sha256 = "09674f7a64005e4b6701a7cada65a9a0b6f3ad55653343ab955bc0750c11aba6"
+audit = "Parquet footer openalex_round2_audit and a full join cardinality check"
+denominator = "All citation DOIs for complete-byline coverage. Source counts below describe changed author positions."
+counts = { citation_dois = 69851862, target_dois = 13936391, papers_changed = 3090868, newly_complete = 1154880, complete = 57070351, incomplete = 12781511, positions_changed = 7593962, positions_from_profile_alternate = 7569931, positions_from_raw_byline = 23899, positions_from_corroborated_raw_byline = 132, repaired_work_rows = 1, conflicting_raw_bylines = 17643 }
+
+[runs.orcid_targets]
+implementation = "src/diversity_research/orcid_names.py"
+implementation_sha256 = "c4f0df8bd37be8e5a889cac8d0a3e4fceb40f5a1c67d766e44b459d98a8b1cb6"
+command = "poetry run python -B -m diversity_research.orcid_names prepare --round2-updates output/openalex_round2/byline_updates.parquet --output output/orcid_full_round2"
+inputs = ["runs.canonical_name_merge", "runs.openalex_round2_merge"]
+additional_input_sha256 = { "output/openalex_round2/unresolved_dois.parquet" = "f238183b95e69fe64a46e4ebe65176323eb7ad366882249af81dd2c3fbe66300" }
+output = "output/orcid_full_round2/"
+sha256 = { "orcid_plan.parquet" = "f9886857610cc945072e977108ddb2057762c55c449852621b2fa07c6c279c03", "orcid_ids.csv" = "fbbe6d5d6639d0c437000c2f1f77da21ecdfb10ce1f909fc0bf78af1e00c68b1" }
+audit = "output/orcid_full_round2/target_audit.json"
+counts = { target_dois = 13936391, already_complete_dois = 1154880, dois_with_links = 2254211, positions_with_links = 4431472, distinct_orcids = 494797 }
+
+[runs.orcid_public_names]
+implementation = "src/diversity_research/fetch_orcid_bigquery.py"
+implementation_sha256 = "6761a02aca66faa2bc252467dc3b3fcfb64775856b4c8e9dde9edd6b2d155606"
+command = "poetry run python -B -m diversity_research.fetch_orcid_bigquery --input output/orcid_full_round2 --output output/orcid_full_round2/public_names --project orcid-name-enrichment --dataset orcid_staging --max-bytes-billed 2147483648"
+inputs = ["runs.orcid_targets"]
+snapshot = "ds-open-datasets.orcid.summaries_2026"
+source = "https://info.orcid.org/orcid-public-data-file-on-google-big-query/"
+license = "CC0"
+retrieved_at_utc = "2026-12-13T22:03:51.144121+00:00"
+output = "output/orcid_full_round2/public_names/orcid_names.csv"
+sha256 = "9514f644b24e60de90c15f439353fae5e1ab59c481673a6a4f7512032a4ef2b0"
+audit = "output/orcid_full_round2/public_names/bigquery_audit.json"
+query = "output/orcid_full_round2/public_names/query.sql"
+counts = { target_ids = 494797, matched_ids = 479784 }
+
+[runs.orcid_name_merge]
+implementation = "src/diversity_research/orcid_names.py"
+implementation_sha256 = "c4f0df8bd37be8e5a889cac8d0a3e4fceb40f5a1c67d766e44b459d98a8b1cb6"
+command = "poetry run python -B -m diversity_research.orcid_names apply --input output/orcid_full_round2 --names output/orcid_full_round2/public_names/orcid_names.csv --output output/orcid_full_round2/recovered_bylines.parquet"
+inputs = ["runs.orcid_targets", "runs.orcid_public_names"]
+output = "output/orcid_full_round2/recovered_bylines.parquet"
+sha256 = "05963053f73ef2cf9a5ff91cd2f77792cbf160710209fe5561622d7122c8f6bc"
+audit = "Parquet footer orcid_name_enrichment_audit and a DOI join check against the plan and previous OpenAlex updates"
+denominator = "All citation DOIs for complete-byline coverage. The ORCID run considered only incomplete bylines with at least one eligible ORCID link."
+counts = { citation_dois = 69851862, planned_dois = 2254211, orcid_records_returned = 479784, orcid_records_with_usable_names = 453038, papers_changed = 818061, positions_changed = 2137368, newly_complete = 291565, complete = 57361916, incomplete = 12489946 }
+
+[runs.openalex_work_name_pilot]
+implementation = "src/diversity_research/openalex_byline_pilot.py"
+implementation_sha256 = "257570932f1e948ac9703e2c3ce2d81653e90aee3fe2374f31208aed7517a216"
+commands = [
+    "poetry run python -B -m diversity_research.openalex_byline_pilot --output output/openalex_work_name_pilot prepare",
+    "poetry run python -B -m diversity_research.openalex_byline_pilot --output output/openalex_work_name_pilot fetch --workers 4",
+    "poetry run python -B -m diversity_research.openalex_byline_pilot --output output/openalex_work_name_pilot evaluate",
+]
+inputs = ["runs.canonical_name_merge", "artifacts.pre_enrichment_fields", "runs.openalex_round2_merge", "runs.orcid_name_merge"]
+source = "https://api.openalex.org/works/"
+license = "CC0"
+retrieval_started_at_utc = "2026-12-13T23:01:26.586575+00:00"
+retrieval_finished_at_utc = "2026-12-13T23:04:05.304819+00:00"
+seed = 20261213
+output = "output/openalex_work_name_pilot/"
+sha256 = { "sample.json" = "58c50093a542466f343d55d0a98a5c90a1e2559dd495acefc577b30c93715bca", "results.json" = "5192ca1eb8501ea9172e7924fd235bd63146d7f0ac0e94d0282e870167739054", "changes.json" = "2809bb64d41f3887ff544391916ca3a698453615701c561f1417816d012d66cd", "publisher_review.json" = "cba88b042e40037050d1b2a0588b597a2f4c5b0552b6d2098e1dc282e73260b4" }
+denominator = "The 1,000 sampled DOI records and their 1,514 unresolved author positions. The sample was balanced across observed strata within 24 citation row groups."
+counts = { sample_dois = 1000, work_records_found = 1000, work_doi_matched = 976, positions_targeted = 1514, papers_updated = 11, papers_newly_complete = 9, positions_newly_usable = 21, no_usable_name_part = 1255, reviewed_papers = 8, corroborated_positions = 16 }
+
+[runs.pubmed_byline_pilot]
+implementation = "src/diversity_research/pubmed_byline_pilot.py"
+implementation_sha256 = "5d79c76826a76f0d45d05b17af5fea4cd07555f282ff88246ad8887e2a93a625"
+commands = [
+    "poetry run python -B -m diversity_research.pubmed_byline_pilot fetch --output output/pubmed_byline_pilot",
+    "poetry run python -B -m diversity_research.pubmed_byline_pilot evaluate --output output/pubmed_byline_pilot",
+]
+inputs = ["runs.openalex_work_name_pilot"]
+source = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
+source_terms = "https://www.ncbi.nlm.nih.gov/home/about/policies/"
+retrieval_started_at_utc = "2026-12-13T23:13:55.313451+00:00"
+retrieval_finished_at_utc = "2026-12-13T23:14:21.346217+00:00"
+output = "output/pubmed_byline_pilot/"
+sha256 = { "request_plan.json" = "81228915fc2f6de1f8547573f4fc73561a91ad1bcf418b1b1efa4cd0761c3092", "fetch_audit.json" = "328bcad99d711bb5f619ab10e171d4b5a832e4a64e560d53aa577abae8e62bcc", "results.json" = "932b2b71d4d683eecaac6fa02a913604c48b5335a9e49cbe034396b30eb1d5ac", "changes.json" = "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570" }
+denominator = "The same 1,000 DOIs as the OpenAlex work-name pilot and the 1,493 positions still unresolved after applying its changes."
+counts = { sample_dois = 1000, pubmed_dois_matched = 224, incomplete_dois_before_pubmed = 991, positions_targeted = 1493, positions_on_pubmed_matched_dois = 309, positions_newly_usable = 0, papers_newly_complete = 0, no_usable_name_part = 292, ambiguous_or_incompatible_author = 13, byline_length_mismatch_or_incomplete = 4 }
+
+[runs.enriched_agreement_pilot]
+sample_implementation = "src/diversity_research/prepare_enriched_agreement.py"
+sample_implementation_sha256 = "cece58342347024545a57226a13e3aaf384b0d7cba90bf8515b30aecd03f87d7"
+sample_command = "poetry run python -B -m diversity_research.prepare_enriched_agreement --output output/agreement/enriched_pilot/citations.parquet"
+inputs = ["runs.canonical_name_merge", "runs.recovered_bylines", "runs.openalex_round2_merge", "runs.orcid_name_merge", "artifacts.pre_enrichment_fields", "inputs.wgnd", "inputs.ethnea", "artifacts.ethnicolr_full_name_model"]
+seed = 20261206
+source_row_groups = [23, 71, 251, 277, 325, 356, 397, 557]
+rows_per_group = 256
+sample = "output/agreement/enriched_pilot/citations.parquet"
+sample_sha256 = "031099cebe1f06fa9dd063e6b2cb678fb847dca9064e4092e11c25acadafc091"
+output = "output/agreement/enriched_pilot/report/"
+report_sha256 = { method_coverage = "29bce94be3a399331790291e82fd7347fcb9b3800cf40cc6171c23fca43a9029", pairwise_agreement = "50e8b6bdc49c14cc7b1233fc9c1e13d41ed0bd9263357f99a35b4e5a9c8d883b", label_crosstabs = "3abd34c438ee3074e64c6fd405e3764626d13f0db79f64fc0748a0248c8c60ba" }
+denominator = "Sampled author positions for coverage. Agreement and kappa use the positions with labels from both methods in each pair."
+counts = { papers = 2048, papers_with_updated_bylines = 372, author_positions = 10336, wgnd_resolved = 2301, genni_resolved = 2257, sexmac_resolved = 5523, ssngender_resolved = 5341, ethnea_resolved = 2991, ethnicseer_resolved = 3173, ethnicolr_full_name_scored = 8866, all_four_gender_methods_resolved = 400, all_four_gender_methods_agree = 400 }
+
+[runs.final_classification_input]
+implementation = "src/diversity_research/prepare_final_citations.py"
+implementation_sha256 = "4fea6336b6108ddbed59ab9a7be8232baeef2e43f2509d3eeb01d2f2f762fdc6"
+command = "poetry run python -B -m diversity_research.prepare_final_citations --output output/citations_with_final_bylines.parquet"
+inputs = ["runs.canonical_name_merge", "runs.recovered_bylines", "runs.openalex_round2_merge", "runs.orcid_name_merge", "artifacts.pre_enrichment_fields"]
+output = "output/citations_with_final_bylines.parquet"
+sha256 = "c5e15a453009b7cc0efe839319820ef936c0f89bcbbcb5f18e15bd721298124a"
+audit = "Parquet footer final_byline_input_audit"
+duckdb_version = "2.0.1 (8d78114e90)"
+counts = { citation_rows = 69851862, row_groups = 578, author_positions = 301579295, dois_with_overlay_updates = 3651826 }
+
+[runs.full_wgnd_enriched]
+implementation = "src/diversity_research/full_wgnd.py"
+implementation_sha256 = "682c35e3b1fdb88251f315430c71aa852e12703328b2438b7bfc553231ec22a4"
+command = "poetry run python -B -m diversity_research.full_wgnd --citations output/citations_with_final_bylines.parquet --workers 9 --output output/wgnd/full_enriched_by_doi"
+inputs = ["runs.final_classification_input", "inputs.wgnd"]
+output = "output/wgnd/full_enriched_by_doi/"
+audit = "output/wgnd/full_enriched_by_doi/_audit.json"
+audit_sha256 = "1a3c3b51ba9777a4904f937bd805bf22a5d90815c5ac01c78c1713fa7b2871df"
+denominator = "All observed author positions after OpenAlex and ORCID enrichment. Papers with empty bylines contribute zero author positions."
+counts = { citation_rows = 69851862, author_positions = 301579295, classified = 73109319, female = 22071915, male = 51037404, empty_author_lists = 481404 }
+
+[runs.wgnd_ambiguity_pilot]
+implementation = "src/diversity_research/wgnd_ambiguity_pilot.py"
+implementation_sha256 = "9768d73b9400342433663d3b924de942a9e2ade740d6d3c5a3fe811ed474b7a0"
+command = "poetry run python -B -m diversity_research.wgnd_ambiguity_pilot --output output/wgnd/ambiguity_pilot.json"
+inputs = ["runs.openalex_work_name_pilot", "runs.full_wgnd_enriched", "inputs.wgnd", "inputs.ethnea"]
+settings = { minimum_observations = 20, minimum_share = 0.95, name_only_reference = "US_gov" }
+output = "output/wgnd/ambiguity_pilot.json"
+sha256 = "5118004abcc1aaa8a2470e381106564f5f4363d8dcfdd070009bd3a0d817a8c7"
+denominator = "The 1,000 works-pilot DOIs with final corpus bylines. Agreement with other methods uses only added positions where the comparison method also supplies a label."
+counts = { sample_dois = 1000, author_positions = 3239, baseline_resolved = 428, mixed_codes = 1167, mixed_codes_with_single_affiliation_country = 787, affiliation_country_added = 459, us_reference_added = 973, both_variants_added = 446, both_variants_agree = 445 }

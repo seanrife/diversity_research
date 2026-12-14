@@ -20,15 +20,15 @@ The tests create their own small Parquet and CSV inputs and run the pipeline thr
 | --- | --- | --- |
 | Baseline paper-level data with WGND, Ethnea, and OpenAlex fields | Original Scite bylines | [`make full`](#baseline-paper-level-build) |
 | Full author-position exports and matched agreement pilot | Original Scite bylines, with the OpenAlex field join where applicable | [Classifier commands](#author-position-comparisons) |
-| Author-name coverage through the OpenAlex recovery pass | Original Scite, then the canonical-name merge and the recovered-byline overlay | [Enrichment and coverage commands](docs/methods.md#reproduce-byline-coverage) |
+| Author-name coverage through ORCID enrichment | Original Scite, then both OpenAlex rounds and ORCID name updates | [Enrichment and coverage commands](docs/methods.md#apply-the-second-openalex-pull) |
 
-The [reported-run manifest](config/reported-runs.toml) links these results to their inputs, commands, artifacts, and denominators. The existing classifier results use the original Scite names. The reported **80.05% complete-byline coverage** includes the two later OpenAlex passes.
+The [reported-run manifest](config/reported-runs.toml) links these results to their inputs, commands, artifacts, and denominators. The existing classifier results use the original Scite names. Complete-byline coverage reached **82.12%** after applying the OpenAlex and ORCID updates.
 
 ## Run order for a new enriched analysis
 
 1. Identify and verify the Scite export, OpenAlex snapshots, and lookup tables or model weights. Keep the exact files or their checksums and access records. [Data access](docs/data-access.md) · [Baseline input manifest](config/inputs.toml)
-2. Generate the incomplete-byline DOI list, merge the OpenAlex names, and apply the recovered-byline overlay to produce one versioned author input. The overlay joins by DOI. Preserve author order so `(doi, author_index)` refers to the same author position throughout a run. [Enrichment commands](docs/methods.md#dois-for-author-name-enrichment)
-3. Run the selected classifiers on that version of the bylines. Build WGND paper summaries before the full Author-ity export, which checks `author_count`. Give the agreement pilot a field-enriched export of the same bylines and preserve the sampling frame across pilot commands. [Classifier commands](#author-position-comparisons)
+2. Generate the incomplete-byline DOI list, merge the canonical OpenAlex names, then apply the recovery, Round 2, and ORCID updates by DOI. Preserve author order so `(doi, author_index)` refers to the same author position throughout a run. [First enrichment pass](docs/methods.md#dois-for-author-name-enrichment) · [Round 2 join](docs/methods.md#apply-the-second-openalex-pull) · [ORCID join](docs/methods.md#supplement-unresolved-bylines-with-orcid-names-from-bigquery)
+3. Run the selected classifiers on the shared classification input, which includes the final bylines, OpenAlex fields, and the `author_count` checked by full Author-ity. Give the agreement pilot a field-enriched export of the same bylines and preserve the sampling frame across pilot commands. [Shared input and full WGND rerun](docs/methods.md#full-wgnd-rerun-on-the-final-bylines) · [Classifier commands](#author-position-comparisons)
 4. Aggregate to one row per DOI, attach OpenAlex fields, and verify denominators before applying cohort or coverage filters. The field lookup can be prepared independently of name enrichment. [Paper-level methods](docs/methods.md#citations-with-paper-level-wgnd-summaries) · [OpenAlex field join](docs/methods.md#citations-with-openalex-fields)
 5. Apply the agreed cohort and citation window before estimating scientific outcomes. Record the selected design and any coverage-based exclusions. [Open study design decisions](docs/decisions.md#open-study-design-decisions)
 

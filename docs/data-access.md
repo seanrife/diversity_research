@@ -39,15 +39,15 @@ The citation export, author-position lookups, and full enriched files require au
 
 ### First OpenAlex author-data pull
 
-The researcher confirmed that the first round was pulled using DuckDB on a university laptop. The archived works shards, their consolidated Parquet, and the author-profile Parquet all report DuckDB v2.0.1 (build `8d78114e90`) as the writer.
+The standalone DuckDB queries were failing on the university laptop, so the researcher wrote and ran `get_names_oa.py` outside Git to retrieve the work bylines. The script used DuckDB from Python and processed one source Parquet at a time. It read `target_dois.csv` and the source paths in `works_files.txt`, wrote numbered files under `doi_authors_parts/`, and skipped shards already written when restarted. A local copy of the script and its checksum are identified in the run manifest. The archived works shards, consolidated Parquet, and author-profile Parquet report DuckDB v2.0.1 (build `8d78114e90`) as the writer. [Run manifest](../config/reported-runs.toml)
 
 1. Filtered the public OpenAlex works snapshot to the 17,939,167 original DOI targets and retained ordered author IDs, including null positions. The 1,898 local shards in `output/doi_authors_parts/` were consolidated into `data/doi_authors.parquet`. The shards and consolidated file agree on the row count and order-independent checks of the DOI and author-ID lists. The file contains 17,738,281 rows covering 17,713,815 distinct DOIs.
 2. Looked up the distinct IDs from those bylines against the public OpenAlex authors snapshot. `data/openalex_author_names.parquet` contains 13,406,451 author profiles with `author_id`, canonical `display_name`, and `orcid`. These two Parquets are the exact inputs to the original canonical-name merge. [Artifact hashes and sources](../config/reported-runs.toml)
 
-The original query projections are available in Git. The current SQL includes extra fields for later retrieval. The precise laptop command lines, execution-time checkout, and upstream snapshot releases remain unverified.
+The author-profile projection is recorded in Git at `af59f7c:sql/get_author_names_oa.sql`. The exact author-profile command, the original `works_files.txt`, and upstream snapshot releases remain unverified.
 
-```sh
-git show f061dff:sql/load_dois_need_names.sql
-git show f061dff:sql/get_name_supplement_oa.sql
-git show af59f7c:sql/get_author_names_oa.sql
-```
+### Second OpenAlex author-data pull
+
+The alternate-name lookup produced `output/openalex_round2/author_name_variants.parquet` with one row for each of the 3,292,489 target author IDs. The researcher ran the work-byline lookup on campus using `get_names_oa_round2.py` with DuckDB from Python. The script groups OpenAlex works files into batches and writes numbered Parquets with `doi`, `work_id`, and an ordered list of OpenAlex author IDs and raw names. The restored local script passed a bounded extraction and resume test. Its SQL matches the SQL recorded in the campus manifest.
+
+`output/openalex_round2/parts/` contains the campus `manifest.json` and all 190 expected Parquet parts. The manifest records 1,898 source paths, the target Parquet's SHA-256, DuckDB 2.0.1, and the SQL. The target checksum matches the file in the campus bundle. The parts contain 8,773,831 work rows and match 8,752,524 distinct target DOIs exactly. One returned DOI differs from its target because the original SQL removed `https://doi.org/` from inside the DOI as well as from its beginning. The Round 2 merge restores that key while reading the downloaded parts. [Artifact record](../config/reported-runs.toml)

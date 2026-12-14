@@ -70,6 +70,35 @@ associations = ds.dataset("output/wgnd/full_by_doi", format="parquet")
 
 The completed run processed all 69,851,862 citation rows in about 5 minutes and 28 seconds. It wrote 301,482,709 author positions. The 542,202 papers with empty author lists are counted in the audit and contribute zero author positions. The run assigned 61,303,510 name associations (20.33%), including 41,569,507 male and 19,734,003 female associations. The other 240,179,199 positions retained their unresolved statuses.
 
+### Full WGND rerun on the final bylines
+
+Build the shared classification input from the canonical OpenAlex merge, the first byline recovery, the second OpenAlex updates, and the ORCID updates, in that order. The build verifies that each update matches the preceding author list and retains the citation order and OpenAlex field assignments. It carries forward the author counts for existing lists and reads the count from the recovered list when a paper gains a byline. The resulting file provides the `author_count` required by the full Author-ity command.
+
+```sh
+poetry run python -B -m diversity_research.prepare_final_citations \
+  --output output/citations_with_final_bylines.parquet
+poetry run python -B -m diversity_research.full_wgnd \
+  --citations output/citations_with_final_bylines.parquet \
+  --workers 9 --output output/wgnd/full_enriched_by_doi
+```
+
+The citation Parquet footer records the source checksums and updates applied. WGND publishes one shard per citation row group and records the source checksum, citation and author-position counts, classification totals, and lookup provenance in `_audit.json`.
+
+The enriched run assigned WGND associations to 73,109,319 of 301,579,295 author positions (24.24%) across 69,851,862 citation rows. Coverage on the original names was 20.33%. The 578 output shards each reconcile against the enriched author counts for their source row group. [Run manifest](../config/reported-runs.toml)
+
+### Compare weighted lookups for mixed WGND codes
+
+Reuse the 1,000 papers from the [OpenAlex works pilot](#pilot-paper-specific-names-for-papers-outside-the-round-2-works-pull) with their final corpus bylines. The cached responses supply an affiliation country when the work DOI, number of authors, position, unique OpenAlex author ID, and name evidence align and OpenAlex records one country. The two variants preserve existing WGND labels and revisit only the positions with mixed WGND codes. Each uses the same given-name key that produced the mixed codes, requires at least 20 observations, and assigns a label only when one explicit code accounts for at least 95% of recorded observations from the reference source. Unknown counts stay in the denominator.
+
+- The **affiliation-country lookup** selects the corresponding national government source from WGND, such as `DK_gov` for Denmark. Coverage depends on a usable country and a matching name in that source.
+- The **U.S. reference lookup** uses `US_gov` for every name as a fixed comparison. Its name frequencies describe that reference population.
+
+```sh
+poetry run python -B -m diversity_research.wgnd_ambiguity_pilot --output output/wgnd/ambiguity_pilot.json
+```
+
+The sample had 3,239 author positions, including 1,167 with mixed codes. Baseline WGND assigned 428 labels (13.21%). The affiliation-country rule added 459 labels (27.38% total coverage) and the U.S. reference added 973 (43.25%). The affiliation rule supplied 13 additions beyond the U.S. rule, and both variants agreed on 445 of 446 shared additions. The audit gives agreement with Genni, SexMac, and SSNgender on the newly labeled positions where each comparison method also supplied a label. The pilot measures consistency across name-association methods on papers sampled for name gaps. [WGND source counts](https://github.com/IES-platform/r4r_gender/blob/main/wgnd/README.md) · [Run manifest](../config/reported-runs.toml)
+
 ## Citations with paper-level WGND summaries
 
 ```sh
@@ -219,7 +248,7 @@ The completed CSV contains **17,939,167 DOIs (25.68% of the export)**. An indepe
 
 ## Merge OpenAlex author names
 
-The works query exports `doi`, ordered `author_ids`, and `raw_author_names` from the work's `authorships[].raw_author_name`. The two lists share the same positions, including authorships with missing IDs or missing names. Place the returned shards under `data/` as `doi_authors*.parquet` or adapt the glob in the names query. Run the names query in DuckDB against the authors from the same OpenAlex snapshot. It selects `author_id`, `display_name`, `orcid`, and `display_name_alternatives` for the IDs present in those shards. Record the snapshot release alongside the local extracts and choose new output paths when refreshing an existing pull. [Works query](../sql/get_name_supplement_oa.sql) · [Author names query](../sql/get_author_names_oa.sql) · [OpenAlex authorship fields](https://help.openalex.org/data/authorships/) · [OpenAlex author fields](https://help.openalex.org/data/authors/)
+The first OpenAlex merge uses two archived inputs. The DOI-to-author-ID export came from a Python script that ran DuckDB one works shard at a time. The profile export contains canonical display names and ORCIDs for the author IDs in those bylines. Use the archived inputs to reproduce this merge. Raw paper-byline names and alternate profile names are collected by the later targeted refresh. [First-pull provenance](data-access.md#first-openalex-author-data-pull) · [Targeted refresh](#fetch-new-openalex-evidence-for-remaining-gaps)
 
 ```sh
 poetry run python -B -m diversity_research.merge_openalex_authors \
@@ -229,7 +258,7 @@ poetry run python -B -m diversity_research.merge_openalex_authors \
 
 The merge uses `data/citations.parquet` by default and publishes a private `output/citations_with_openalex_authors.parquet`. Provide `--citations` and `--output` for a bounded pilot or a different path. The output keeps citation rows, DOI order, and citation counts. `openalex_authors` holds the ordered profile IDs, display names, and normalized ORCIDs. `openalex_name_status` records the paper-level result, and `authors_original` stores the old JSON byline where `authors` was edited. Missing citation bylines and unequal byline lengths retain the available OpenAlex names in `openalex_authors` for review.
 
-The merge uses canonical profile display names. It fills an incomplete structured name only at an aligned position with compatible name evidence or a matching ORCID. It checks known name parts, rejects conflicting ORCIDs, and leaves ambiguous matches and conflicting snapshot records unresolved. It keeps existing author attributes and records source checksums, matching outcomes, and supplemented-position counts in the Parquet footer. Raw byline names and alternate profile names are retained in the exports for a subsequent comparison.
+The merge uses canonical profile display names. It fills an incomplete structured name only at an aligned position with compatible name evidence or a matching ORCID. It checks known name parts, rejects conflicting ORCIDs, and leaves ambiguous matches and conflicting snapshot records unresolved. It keeps existing author attributes and records source checksums, matching outcomes, and supplemented-position counts in the Parquet footer.
 
 ### Recover missing bylines from existing OpenAlex display names
 
@@ -312,13 +341,97 @@ poetry run python -B -m diversity_research.prepare_openalex_refresh \
 
 The owner-only output directory contains `unresolved_dois.parquet`, `profile_ids.parquet`, and `target_audit.json`. `profile_ids.parquet` deduplicates the existing OpenAlex IDs with a compatible profile at a still-incomplete author position. `unresolved_dois.parquet` marks papers with gaps that cannot be targeted using the available aligned IDs, including missing Scite bylines and unequal byline lengths.
 
-Run the targeted snapshot queries in that directory after preparing the lists. Record the OpenAlex snapshot release used for both queries. Each query projects only the added evidence and the keys needed to align it. The target lists restrict which records are exported. The S3 globs may still read snapshot files to find matches.
+The archived `author_name_variants.parquet` matches the selected author IDs and contains `display_name_alternatives` for each ID. `sql/get_openalex_refresh.sql` specifies that lookup. The command that created the archived profile extract remains unverified. The paper-by-paper pull ran on campus with `get_names_oa_round2.py`, which writes batches of work IDs and ordered lists of author IDs and raw names, including null slots. The work parts are copied to `output/openalex_round2/parts/` for validation against the run manifest before consolidation. [Second-pull provenance](data-access.md#second-openalex-author-data-pull)
+
+### Apply the second OpenAlex pull
 
 ```sh
-(cd output/openalex_round2 && duckdb -batch -bail < ../../sql/get_openalex_refresh.sql)
+poetry run python -B -m diversity_research.merge_openalex_round2
 ```
 
-The query produces `author_name_variants.parquet` for the selected IDs and `work_raw_bylines.parquet` for the initial work-level targets. The work extract retains work IDs, ordered author IDs and raw names, including null slots. These files supply evidence for the next merge. After evaluating the profile variants, any remaining profile-only gaps can be included in the work-level target list for a follow-up pull.
+The command applies the second pull to the unresolved DOI list from the two earlier passes. It checks the campus batch inventory, repairs the shortened DOI in the working data, and leaves work bylines with conflicting lists unresolved. For a bounded run, set `--pilot-groups 2` and `--output` to a fresh path.
+
+For an existing Scite byline, it requires a unique match in both directions and checks order when the author counts agree. A work's own raw name can fill a missing part when it can be matched to that author. If more evidence is needed, an aligned OpenAlex profile supplies alternate names. Several competing expansions of an initial leave it unresolved. For papers without a Scite byline, every position needs a name split corroborated by an original Scite record for the same OpenAlex author ID among the selected papers. The command preserves existing name parts and author positions.
+
+The owner-only `output/openalex_round2/byline_updates.parquet` contains one row per DOI changed in this pass, the previous byline, and the evidence used for each edited position. Its audit records source checksums, papers changed, and papers newly complete. Apply the results alongside the earlier recovery by left-joining both files to the citation export.
+
+```sql
+SELECT c.* REPLACE (
+    COALESCE(r2.authors, r1.authors, c.authors) AS authors,
+    CASE WHEN r2.doi IS NOT NULL OR r1.doi IS NOT NULL
+         THEN COALESCE(c.authors_original, c.authors) ELSE c.authors_original END AS authors_original,
+    CASE WHEN r2.doi IS NOT NULL THEN 'openalex_round2_supplemented'
+         ELSE COALESCE(r1.openalex_name_status, c.openalex_name_status) END AS openalex_name_status
+), r2.round2_evidence
+FROM read_parquet('output/citations_with_openalex_authors.parquet') AS c
+LEFT JOIN read_parquet('output/openalex_recovered_bylines.parquet') AS r1 USING (doi)
+LEFT JOIN read_parquet('output/openalex_round2/byline_updates.parquet') AS r2 USING (doi);
+```
+
+The completed merge examined all 13,936,391 target DOIs. It improved 7,593,962 author positions on 3,090,868 papers and completed the full byline for 1,154,880 papers. Alternate names supplied 7,569,931 of the position changes. Names from paper bylines supplied the other 24,031, including 132 positions on papers recovered with corroboration. The join preserved all 69,851,862 citation rows and the updates have no DOI overlap with the first recovery. Across all stages, 57,070,351 papers have complete bylines (81.70%, up 1.65 percentage points in this pass). [Run manifest](../config/reported-runs.toml)
+
+### Supplement unresolved bylines with ORCID names from BigQuery
+
+Prepare a local pilot from the merged citations and the unresolved DOI list. That list accounts for the first OpenAlex recovery. Pass `--round2-updates` to apply the second pull before finding the remaining gaps. The command checks ORCID checksums, uses an ID supplied by Scite or attached to a uniquely aligned OpenAlex author, and keeps the author-position links in `orcid_plan.parquet`. It selects only author positions that are still incomplete after the updates. Use `--citations` and `--targets` for a later byline version. [ORCID identifier structure](https://support.orcid.org/hc/en-us/articles/360006897674-Structure-of-the-ORCID-Identifier)
+
+```sh
+poetry run python -B -m diversity_research.orcid_names prepare \
+  --round2-updates output/openalex_round2/byline_updates.parquet \
+  --max-row-groups 2 --output output/orcid_pilot_round2
+```
+
+Use an authenticated Google Cloud `bq` CLI and an existing writable staging dataset in the same location as the public snapshot. Replace the project and dataset names below with yours. The command checks the snapshot schema, uploads only `orcid_ids.csv`, and queries the 2026 snapshot provided by ORCID and Digital Science. Both commands stage the IDs in a temporary table with a 24-hour expiration and attempt to remove it after use. The dry run estimates the query bytes. Use that estimate to set `--max-bytes-billed` for the actual query. [ORCID on BigQuery](https://info.orcid.org/orcid-public-data-file-on-google-big-query/) · [BigQuery CLI](https://docs.cloud.google.com/bigquery/docs/reference/bq-cli-reference) · [Cost controls](https://docs.cloud.google.com/bigquery/docs/best-practices-costs)
+
+```sh
+poetry run python -B -m diversity_research.fetch_orcid_bigquery \
+  --input output/orcid_pilot_round2 --output output/orcid_pilot_round2/public_names \
+  --project your-project --dataset your_staging_dataset --dry-run
+
+poetry run python -B -m diversity_research.fetch_orcid_bigquery \
+  --input output/orcid_pilot_round2 --output output/orcid_pilot_round2/public_names \
+  --project your-project --dataset your_staging_dataset --max-bytes-billed 2147483648
+```
+
+The dry run for the full Round 2 list of 494,797 IDs estimated 1,453,451,161 bytes. The 2 GiB cap above covers that estimate. The dry run stages the IDs and validates the query without reading the name results.
+
+The retrieval produces an `orcid_names.csv` with one row per matched ID and an audit with the snapshot table, hashes, and query. Only public structured given and family names are eligible. Resolve names locally against the original position and known name parts. With an unavailable Scite byline, every OpenAlex position must have a distinct linked ORCID and a compatible display name. The output is a DOI-keyed overlay with original bylines and per-position provenance. Its audit distinguishes papers with any change and papers with newly complete bylines.
+
+```sh
+poetry run python -B -m diversity_research.orcid_names apply \
+  --input output/orcid_pilot_round2 --names output/orcid_pilot_round2/public_names/orcid_names.csv \
+  --output output/orcid_pilot_round2/recovered_bylines.parquet
+```
+
+For a corpus run, omit `--max-row-groups` and use a new output directory such as `output/orcid_full_round2`. Left-join `recovered_bylines.parquet` by DOI after the OpenAlex updates and use the ORCID byline where present. The resulting DOI count has the same denominator as the citation export.
+
+The corpus run returned public name pairs for 479,784 of 494,797 targeted ORCIDs (96.97%). Of those pairs, 453,038 passed the local name checks before matching to authors. The merge updated 2,137,368 author positions on 818,061 papers and completed the byline on 291,565 of those papers. Each updated DOI matched its planned input byline, and none of the updates overlapped with bylines already completed by OpenAlex. Complete-byline coverage rose from 81.70% to 82.12% (57,361,916 of 69,851,862 DOIs). [Run manifest](../config/reported-runs.toml)
+
+### Pilot paper-specific names for papers outside the Round 2 works pull
+
+The pilot selects from the 3,579,585 DOIs outside the Round 2 works pull that still have incomplete bylines after the profile and ORCID updates. The default seed selects one row group in each of 24 intervals across the citation file. It draws a random candidate pool from those groups, then samples across 20-year periods, OpenAlex fields, and whether the paper has one gap or multiple gaps. The rates describe this deliberately balanced pilot sample.
+
+```sh
+poetry run python -B -m diversity_research.openalex_byline_pilot --output output/openalex_work_name_pilot prepare
+poetry run python -B -m diversity_research.openalex_byline_pilot --output output/openalex_work_name_pilot fetch
+poetry run python -B -m diversity_research.openalex_byline_pilot --output output/openalex_work_name_pilot evaluate
+```
+
+The fetch uses the single-work endpoint by DOI, caches responses for resuming, and uses `OPENALEX_API_KEY` if set. To repeat an existing evaluation, reuse the cached responses, since the live work records can change. The local evaluation requires the normalized DOI, author count, author position, and linked OpenAlex author ID to agree. The existing name parts must uniquely align to the paper-specific raw name. It records the previous name, the source work and author IDs, and the changed name parts in the private `changes.json`. The `results.json` audit records response hashes, reasons for unresolved positions, and gains in complete names and bylines. The pilot updates are kept alongside the existing corpus artifacts. [OpenAlex single-work requests](https://help.openalex.org/api/get-single-entities/) · [OpenAlex authorship fields](https://help.openalex.org/data/authorships/)
+
+The 1,000-paper pilot found matching work DOIs for 976 papers. The work names made 21 of 1,514 targeted positions usable (1.39%), across 11 papers. Nine papers gained complete bylines (0.90%). At 1,255 positions the raw name supplied no usable name part. A convenience review corroborated 16 changes across eight papers using accessible publisher bylines and one GeoRef record. The local `publisher_review.json` records the sources. [Run manifest](../config/reported-runs.toml)
+
+### Test PubMed bylines on the same DOI sample
+
+The follow-up queries the original 1,000 pilot DOIs through NCBI ESearch, retrieves the candidate records through EFetch, and verifies DOI matches against the returned XML. It evaluates only the gaps that remain after applying the sampled OpenAlex work-name updates. PubMed's structured `ForeName` and `LastName` can fill a gap when a unique complete author list has the same length, name evidence is compatible, and the match is unique at the same position. A missing surname requires a shared ORCID. Initials and collective authors do not supply personal names. [NCBI E-utilities](https://www.ncbi.nlm.nih.gov/books/NBK25499/) · [PubMed author fields](https://dtd.nlm.nih.gov/ncbi/pubmed/doc/out/250101/el-AuthorList.html)
+
+```sh
+poetry run python -B -m diversity_research.pubmed_byline_pilot fetch --output output/pubmed_byline_pilot
+poetry run python -B -m diversity_research.pubmed_byline_pilot evaluate --output output/pubmed_byline_pilot
+```
+
+The fetch caches the original search and XML responses. Set `NCBI_EMAIL` to include a contact address in new requests. The evaluate command uses the archived responses, verifies their checksums, and counts results by OpenAlex field and by publication before or from 2002, when PubMed began routinely including full names if published. [PubMed author indexing policy](https://pubmed.ncbi.nlm.nih.gov/help/#author-indexing-history)
+
+PubMed matched 224 of the 1,000 DOIs, including 95 published from 2002 onward. Those 224 papers accounted for 309 of the 1,493 remaining gaps. At 292 positions the byline matched but the given name was absent or initials only. The other 17 positions failed alignment or author-list checks. The pilot added zero usable author names or complete bylines. [Run manifest](../config/reported-runs.toml)
 
 ## Citations with OpenAlex fields
 
@@ -409,6 +522,26 @@ poetry run python -B -m diversity_research.agreement_pilot --output output/agree
 `method_coverage.csv` reports status counts. `pairwise_agreement.csv` reports how many positions resolved under both methods, each method alone, or neither method. Agreement and Cohen’s kappa for gender pairs use the jointly resolved denominator. Kappa is blank when it is undefined. `label_crosstabs.csv` lists observed cells on the jointly resolved positions. Cross-family ethnicity comparisons use native-label cross-tabs and leave exact agreement blank pending a crosswalk. A blank field ID in a `field` row denotes missing OpenAlex classification.
 
 The revised pilot matched 10,332 author positions on 2,048 papers. Gender pairs agreed on 98.73% to 100% of jointly resolved positions, with overlap ranging from 630 to 3,757 positions across pairs. These are descriptive results for the sampled positions. Corpus-wide agreement requires joining the full WGND, Author-ity, and Ethnicolr outputs on `(doi, author_index)`.
+
+### Repeat the agreement pilot on the final enriched bylines
+
+Reuse the 2,048 DOIs and their field assignments from the original comparison. Apply the OpenAlex recovery and Round 2 updates followed by ORCID to the canonical OpenAlex merge. The sample command verifies the original DOI order and bylines against the previous input, checks each update against its preceding byline, and retains the eight sampled groups so all classifiers read the same rows.
+
+```sh
+pilot=output/agreement/enriched_pilot
+poetry run python -B -m diversity_research.prepare_enriched_agreement --output "$pilot/citations.parquet"
+poetry run python -B -m diversity_research.wgnd_pilot \
+  --citations "$pilot/citations.parquet" --output "$pilot/wgnd.parquet"
+poetry run python -B -m diversity_research.ethnea_pilot --include-authority-methods \
+  --citations "$pilot/citations.parquet" --output "$pilot/authority.parquet"
+OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 poetry run python -B -m diversity_research.ethnicolr_pilot \
+  --citations "$pilot/citations.parquet" --model wikipedia-full-name --output "$pilot/ethnicolr.parquet"
+poetry run python -B -m diversity_research.agreement_pilot --citations "$pilot/citations.parquet" \
+  --wgnd "$pilot/wgnd.parquet" --authority "$pilot/authority.parquet" \
+  --full-name "$pilot/ethnicolr.parquet" --output "$pilot/report"
+```
+
+The enriched sample had 10,336 author positions on the same 2,048 DOIs. Gender agreement ranged from 98.76% to 100% where both methods gave a label. Joint coverage ranged from 6.81% to 46.46% across pairs. All four gender methods produced a label for 400 positions and agreed on all 400. The ethnicity pairs shared 2,954 to 3,166 resolved positions. The report includes native-label cross-tabs. Exact ethnicity agreement awaits a shared label mapping. [Run manifest](../config/reported-runs.toml)
 
 ## Study design proposals
 
