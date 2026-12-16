@@ -1,0 +1,198 @@
+{
+  "pilot_positions": 10336,
+  "groups": {
+    "European": [
+      "BALTIC DUTCH ENGLISH FRENCH GERMAN GREEK HUNGARIAN ITALIAN NORDIC ROMANIAN SLAV",
+      "ENG FRN GER ITA RUS",
+      "British EastEuropean French Germanic Italian Nordic"
+    ],
+    "Asian": [
+      "CHINESE INDIAN INDONESIAN JAPANESE KOREAN MONGOLIAN THAI VIETNAMESE",
+      "CHI IND JAP KOR VIE",
+      "EastAsian IndianSubContinent Japanese"
+    ],
+    "Hispanic/Spanish": [
+      "HISPANIC",
+      "SPA",
+      "Hispanic"
+    ],
+    "African": [
+      "AFRICAN",
+      "",
+      "Africans"
+    ]
+  },
+  "ethnea": {
+    "jointly_labeled": 2982,
+    "broad_top_label": {
+      "positions": 2861,
+      "agree": 2803,
+      "cells": [
+        [
+          "African",
+          "African",
+          7
+        ],
+        [
+          "Asian",
+          "African",
+          2
+        ],
+        [
+          "Asian",
+          "Asian",
+          1630
+        ],
+        [
+          "Asian",
+          "European",
+          3
+        ],
+        [
+          "European",
+          "African",
+          8
+        ],
+        [
+          "European",
+          "Asian",
+          16
+        ],
+        [
+          "European",
+          "European",
+          1100
+        ],
+        [
+          "European",
+          "Hispanic/Spanish",
+          9
+        ],
+        [
+          "Hispanic/Spanish",
+          "African",
+          1
+        ],
+        [
+          "Hispanic/Spanish",
+          "European",
+          19
+        ],
+        [
+          "Hispanic/Spanish",
+          "Hispanic/Spanish",
+          66
+        ]
+      ]
+    },
+    "broad_singleton": {
+      "positions": 540,
+      "agree": 540,
+      "cells": [
+        [
+          "Asian",
+          "Asian",
+          535
+        ],
+        [
+          "European",
+          "European",
+          5
+        ]
+      ]
+    },
+    "mapped_prediction_set": {
+      "evaluated": 2861,
+      "contains_group": 2861
+    }
+  },
+  "ethnicseer": {
+    "jointly_labeled": 3166,
+    "broad_top_label": {
+      "positions": 3041,
+      "agree": 2919,
+      "cells": [
+        [
+          "Asian",
+          "African",
+          3
+        ],
+        [
+          "Asian",
+          "Asian",
+          1645
+        ],
+        [
+          "Asian",
+          "European",
+          23
+        ],
+        [
+          "Asian",
+          "Hispanic/Spanish",
+          4
+        ],
+        [
+          "European",
+          "African",
+          21
+        ],
+        [
+          "European",
+          "Asian",
+          24
+        ],
+        [
+          "European",
+          "European",
+          1221
+        ],
+        [
+          "European",
+          "Hispanic/Spanish",
+          27
+        ],
+        [
+          "Hispanic/Spanish",
+          "African",
+          2
+        ],
+        [
+          "Hispanic/Spanish",
+          "Asian",
+          1
+        ],
+        [
+          "Hispanic/Spanish",
+          "European",
+          17
+        ],
+        [
+          "Hispanic/Spanish",
+          "Hispanic/Spanish",
+          53
+        ]
+      ]
+    },
+    "broad_singleton": {
+      "positions": 538,
+      "agree": 538,
+      "cells": [
+        [
+          "Asian",
+          "Asian",
+          533
+        ],
+        [
+          "European",
+          "European",
+          5
+        ]
+      ]
+    },
+    "mapped_prediction_set": {
+      "evaluated": 3041,
+      "contains_group": 3038
+    }
+  }
+}
