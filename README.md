@@ -1,6 +1,6 @@
 # Authorship diversity and citation statements
 
-This repository prepares Scite citation and authorship data to study associations between team diversity and citation statements. It contains data preparation, author-name enrichment, and classifier comparisons. The analysis cohort, citation window, and primary classifiers are still study design decisions. [Project context](PROJECT_CONTEXT.md) · [Methods](docs/methods.md) · [Decision log](docs/decisions.md)
+This repository prepares Scite citation and authorship data to study associations between team diversity and citation statements. Standalone nomquamgender is the primary gender name-association classifier. The analysis cohort, citation window and ethnicity measurement are still study design decisions. [Project context](PROJECT_CONTEXT.md) · [Methods](docs/methods.md) · [Decision log](docs/decisions.md)
 
 ## Setup and synthetic check
 
@@ -21,14 +21,16 @@ The tests create their own small Parquet and CSV inputs and run the pipeline thr
 | Baseline paper-level data with WGND, Ethnea, and OpenAlex fields | Original Scite bylines | [`make full`](#baseline-paper-level-build) |
 | Full author-position exports and matched agreement pilot | Original Scite bylines, with the OpenAlex field join where applicable | [Classifier commands](#author-position-comparisons) |
 | Author-name coverage through ORCID enrichment | Original Scite, then both OpenAlex rounds and ORCID name updates | [Enrichment and coverage commands](docs/methods.md#apply-the-second-openalex-pull) |
+| Gender association methods, coverage and held-out tests | Enriched pilot and independent reference panels | [Methodological report](research/gender/README.md) · [Replay](research/gender/reproduction.md) |
+| Primary gender name associations | Final enriched bylines | [Standalone nomquamgender output](docs/methods.md#primary-gender-classification-on-enriched-bylines) |
 
-The [reported-run manifest](config/reported-runs.toml) links these results to their inputs, commands, artifacts, and denominators. The existing classifier results use the original Scite names. Complete-byline coverage reached **82.12%** after applying the OpenAlex and ORCID updates.
+Complete author names were available on **82.12%** of bylines after the OpenAlex and ORCID updates. The historical gender association study measures classifier coverage and error. [Reported-run manifest](config/reported-runs.toml) · [Gender association study](research/gender/README.md)
 
 ## Run order for a new enriched analysis
 
 1. Identify and verify the Scite export, OpenAlex snapshots, and lookup tables or model weights. Keep the exact files or their checksums and access records. [Data access](docs/data-access.md) · [Baseline input manifest](config/inputs.toml)
 2. Generate the incomplete-byline DOI list, merge the canonical OpenAlex names, then apply the recovery, Round 2, and ORCID updates by DOI. Preserve author order so `(doi, author_index)` refers to the same author position throughout a run. [First enrichment pass](docs/methods.md#dois-for-author-name-enrichment) · [Round 2 join](docs/methods.md#apply-the-second-openalex-pull) · [ORCID join](docs/methods.md#supplement-unresolved-bylines-with-orcid-names-from-bigquery)
-3. Run the selected classifiers on the shared classification input, which includes the final bylines, OpenAlex fields, and the `author_count` checked by full Author-ity. Give the agreement pilot a field-enriched export of the same bylines and preserve the sampling frame across pilot commands. [Shared input and full WGND rerun](docs/methods.md#full-wgnd-rerun-on-the-final-bylines) · [Classifier commands](#author-position-comparisons)
+3. Use standalone nomquamgender for gender name associations on the final enriched bylines. The current snapshot already has a full export with its primary results in `packaged_association`. Keep the other methods available for comparison on the same author positions. [Primary classification](docs/methods.md#primary-gender-classification-on-enriched-bylines) · [Comparison commands](#author-position-comparisons)
 4. Aggregate to one row per DOI, attach OpenAlex fields, and verify denominators before applying cohort or coverage filters. The field lookup can be prepared independently of name enrichment. [Paper-level methods](docs/methods.md#citations-with-paper-level-wgnd-summaries) · [OpenAlex field join](docs/methods.md#citations-with-openalex-fields)
 5. Apply the agreed cohort and citation window before estimating scientific outcomes. Record the selected design and any coverage-based exclusions. [Open study design decisions](docs/decisions.md#open-study-design-decisions)
 

@@ -346,6 +346,7 @@ denominator = "All observed author positions after OpenAlex and ORCID enrichment
 counts = { citation_rows = 69851862, author_positions = 301579295, classified = 73109319, female = 22071915, male = 51037404, empty_author_lists = 481404 }
 
 [runs.wgnd_ambiguity_pilot]
+code_reference = "9d4324f35e1e8cca27bf5c794cb87f1a41f8a811"
 implementation = "src/diversity_research/wgnd_ambiguity_pilot.py"
 implementation_sha256 = "9768d73b9400342433663d3b924de942a9e2ade740d6d3c5a3fe811ed474b7a0"
 command = "poetry run python -B -m diversity_research.wgnd_ambiguity_pilot --output output/wgnd/ambiguity_pilot.json"
@@ -355,3 +356,25 @@ output = "output/wgnd/ambiguity_pilot.json"
 sha256 = "5118004abcc1aaa8a2470e381106564f5f4363d8dcfdd070009bd3a0d817a8c7"
 denominator = "The 1,000 works-pilot DOIs with final corpus bylines. Agreement with other methods uses only added positions where the comparison method also supplies a label."
 counts = { sample_dois = 1000, author_positions = 3239, baseline_resolved = 428, mixed_codes = 1167, mixed_codes_with_single_affiliation_country = 787, affiliation_country_added = 459, us_reference_added = 973, both_variants_added = 446, both_variants_agree = 445 }
+
+[runs.wgnd_consensus_pilot]
+implementation = "src/diversity_research/wgnd_ambiguity_pilot.py"
+implementation_sha256 = "60a621421011477bed59cfd8577866233773a64f493c1318820f0751bd79e334"
+command = "poetry run python -B -m diversity_research.wgnd_ambiguity_pilot --minimum-observations 20 --minimum-share 0.95 --minimum-countries 3 --output output/wgnd/consensus_pilot.json"
+inputs = ["runs.wgnd_ambiguity_pilot", "runs.openalex_work_name_pilot", "inputs.wgnd", "inputs.ethnea"]
+settings = { minimum_observations = 20, minimum_share = 0.95, minimum_countries = 3, frequency_source = "national government counts" }
+output = "output/wgnd/consensus_pilot.json"
+sha256 = "3d7bd65e3c88b2a2207dda60702e34886a9d72bf425663744f23ee852be1a3d1"
+denominator = "The 3,239 author positions on the cached works sample for coverage. Agreement uses added positions where both methods supply a label."
+counts = { sample_dois = 1000, author_positions = 3239, baseline_resolved = 428, mixed_codes = 1167, consensus_added = 903, consensus_total_resolved = 1331, insufficient_countries = 68, no_consensus = 196, us_reference_joint_additions = 883, us_reference_same_label = 883, genni_joint_additions = 218, sexmac_joint_additions = 846, ssngender_joint_additions = 878 }
+
+[runs.full_gender_evidence]
+implementation = "src/diversity_research/full_gender_evidence.py"
+implementation_sha256 = "480482228610d057d9c6c538e211a9bf2fadbe04ef3f3898fa40a18173ed2a02"
+command = "OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 poetry run python -B -m diversity_research.full_gender_evidence --workers 6 > output/agreement/gender_evidence/full_consensus.json"
+inputs = ["runs.full_wgnd_enriched", "inputs.ethnea", "inputs.wgnd"]
+output = "output/agreement/gender_evidence/full_consensus.json"
+sha256 = "b2a05f961b0501d04148babdcd6be00d35920f9e2054d567fc6710a4c972f937"
+settings = { minimum_observations = 20, minimum_share = 0.95, minimum_countries = 3, minimum_labels = 1, require_no_dissent = true }
+denominator = "All citation DOIs for complete bylines and all author positions for name-association coverage. Empty bylines are incomplete."
+counts = { papers = 69851862, positions = 301579295, baseline_covered = 216052673, consensus_covered = 218118915, baseline_complete = 34274749, consensus_complete = 35181318, gained_complete = 912727, lost_complete = 6158 }

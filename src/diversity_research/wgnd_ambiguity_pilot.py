@@ -1,4 +1,4 @@
-"""Compare two weighted WGND lookups for mixed-code names on the cached works sample."""
+"""Compare weighted WGND lookups for mixed-code names on the cached works sample."""
 
 import argparse
 from collections import Counter, defaultdict
@@ -20,6 +20,7 @@ from .openalex_byline_pilot import _sample, _write_json
 
 _METHODS = ("genni", "sexmac", "ssngender")
 _VARIANTS = ("affiliation_country", "us_reference")
+_CONSENSUS = "cross_country_consensus"
 _REFERENCE_COUNTRY = "US"
 _MINIMUM_OBSERVATIONS = 20
 _MINIMUM_SHARE = 0.95
@@ -48,7 +49,7 @@ def affiliation_countries(row, work, authors):
     return countries
 
 
-def _load_counts(path, keys):
+def _load_counts(path, keys, *, all_country_names=()):
     groups = defaultdict(Counter)
     with pq.ParquetFile(path) as file:
         for batch in file.iter_batches(columns=["name", "code", "gender", "src", "nobs"]):
@@ -56,7 +57,7 @@ def _load_counts(path, keys):
                 if not name or not country or source != f"{country}_gov":
                     continue
                 key = (normalize_name(name), country)
-                if key in keys:
+                if key in keys or key[0] in all_country_names:
                     if code not in ("F", "M", "?") or nobs is None or not math.isfinite(nobs) or nobs < 0:
                         raise ValueError("A selected WGND government record has an invalid code or count.")
                     groups[key][code] += nobs
@@ -75,6 +76,19 @@ def weighted_label(counts, minimum_observations, minimum_share):
     return None, "below_minimum_share"
 
 
+def consensus_label(country_counts, minimum_observations, minimum_share, minimum_countries):
+    eligible = {country: counts for country, counts in country_counts.items()
+                if counts.total() >= minimum_observations}
+    if len(eligible) < minimum_countries:
+        return None, "insufficient_countries", None
+    for code, association in _ASSOCIATIONS.items():
+        weakest = min(counts[code] / counts.total() for counts in eligible.values())
+        if weakest >= minimum_share:
+            evidence = {"supporting_countries": sorted(eligible), "weakest_share": weakest}
+            return association, "added", evidence
+    return None, "no_consensus", None
+
+
 def _compare(counts, a, b):
     counts["positions"] += 1
     if a is not None and b is not None:
@@ -88,7 +102,7 @@ def _summary(counts):
             "same_label": counts["same_label"], "agreement": counts["same_label"] / both if both else None}
 
 
-def run(sample_dir, wgnd, authority, output, minimum_observations, minimum_share):
+def run(sample_dir, wgnd, authority, output, minimum_observations, minimum_share, *, minimum_countries=None):
     if os.path.lexists(output):
         raise FileExistsError(output)
     before = {path: _fingerprint(path) for path in (wgnd, authority)}
@@ -123,7 +137,15 @@ def run(sample_dir, wgnd, authority, output, minimum_observations, minimum_share
             if country:
                 wanted.add((name, country))
     del baseline_lookup
-    government = _load_counts(wgnd, wanted)
+    consensus_names = {target[0] for target in targets} if minimum_countries is not None else set()
+    government = _load_counts(wgnd, wanted, all_country_names=consensus_names)
+    consensus = {}
+    if minimum_countries is not None:
+        by_name = defaultdict(dict)
+        for (name, country), counts in government.items():
+            by_name[name][country] = counts
+        consensus = {name: consensus_label(by_name[name], minimum_observations, minimum_share, minimum_countries)
+                     for name in consensus_names}
 
     full_keys = {name for _, _, key, _, _, _ in targets if key is not None
                  for name in (key, undotted_initial(key)) if name is not None}
@@ -131,13 +153,15 @@ def run(sample_dir, wgnd, authority, output, minimum_observations, minimum_share
     with pq.ParquetFile(authority) as table:
         full_lookup, given_lookup, _ = load_lookup(table, full_keys, given_candidates=given_keys)
 
-    outcomes = {variant: Counter() for variant in _VARIANTS}
-    labels = {variant: Counter() for variant in _VARIANTS}
+    variants = (*_VARIANTS, _CONSENSUS) if minimum_countries is not None else _VARIANTS
+    outcomes = {variant: Counter() for variant in variants}
+    labels = {variant: Counter() for variant in variants}
     by_affiliation = defaultdict(Counter)
     by_field = defaultdict(Counter)
-    pairs = {variant: {method: Counter() for method in _METHODS} for variant in _VARIANTS}
-    added_either = 0
+    pairs = {variant: {method: Counter() for method in _METHODS} for variant in variants}
     variant_overlap, known_country_overlap = Counter(), Counter()
+    consensus_overlap = {variant: Counter() for variant in _VARIANTS}
+    consensus_hits = Counter()
     for name, codes, key, status, query, field in targets:
         a_country = codes[0] if len(codes) == 1 else None
         context = a_country or ("multiple_countries" if codes else "no_aligned_country")
@@ -149,6 +173,13 @@ def run(sample_dir, wgnd, authority, output, minimum_observations, minimum_share
         results["affiliation_country"] = (weighted_label(government.get((name, a_country)),
                                                          minimum_observations, minimum_share)
                                           if a_country else (None, "no_single_aligned_country"))
+        if minimum_countries is not None:
+            label, outcome, _ = consensus[name]
+            results[_CONSENSUS] = label, outcome
+            if label is not None:
+                consensus_hits[name] += 1
+            for variant in _VARIANTS:
+                _compare(consensus_overlap[variant], label, results[variant][0])
         picked = {variant: label for variant, (label, _) in results.items() if label is not None}
         for variant, (_, outcome) in results.items():
             outcomes[variant][outcome] += 1
@@ -157,7 +188,6 @@ def run(sample_dir, wgnd, authority, output, minimum_observations, minimum_share
             _compare(known_country_overlap, picked.get("affiliation_country"), picked.get("us_reference"))
         if not picked:
             continue
-        added_either += 1
         comparators = classify_position(key, status, query, full_lookup, given_lookup)
         for variant, label in picked.items():
             labels[variant][label] += 1
@@ -175,7 +205,8 @@ def run(sample_dir, wgnd, authority, output, minimum_observations, minimum_share
     coverage = {variant: {"added": labels[variant].total(), "added_labels": dict(labels[variant]),
                           "all_resolved": baseline["classified"] + labels[variant].total(),
                           "coverage": (baseline["classified"] + labels[variant].total()) / total}
-                for variant in _VARIANTS}
+                for variant in variants}
+    added_either = sum(labels[v].total() for v in _VARIANTS) - variant_overlap["both_resolved"]
     audit = {"sample_dois": len(sample), "author_positions": total, "baseline_status_counts": dict(baseline),
              "single_affiliation_country_for_ambiguous_name": sum(counts["mixed_code_positions"]
                  for country, counts in by_affiliation.items() if len(country) == 2),
@@ -189,6 +220,16 @@ def run(sample_dir, wgnd, authority, output, minimum_observations, minimum_share
              "added_by_affiliation_country": dict(by_affiliation), "added_by_field_id": dict(by_field),
              "sha256": source_sha,
              "python_version": sys.version.split()[0], "pyarrow_version": pa.__version__}
+    if minimum_countries is not None:
+        audit["consensus"] = {
+            "minimum_countries": minimum_countries,
+            "agreement_with_weighted_variants": {
+                variant: {**_summary(counts), "consensus_only": consensus_hits.total() - counts["both_resolved"],
+                          "other_only": labels[variant].total() - counts["both_resolved"]}
+                for variant, counts in consensus_overlap.items()},
+            "evidence_by_name": {name: {**consensus[name][2], "label": consensus[name][0], "positions_added": count}
+                                 for name, count in consensus_hits.items()},
+        }
     output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     _write_json(output, audit)
     return audit
@@ -202,12 +243,15 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--minimum-observations", type=int, default=_MINIMUM_OBSERVATIONS)
     parser.add_argument("--minimum-share", type=float, default=_MINIMUM_SHARE)
+    parser.add_argument("--minimum-countries", type=int, help="Include consensus across this many or more countries")
     args = parser.parse_args()
     if args.minimum_observations < 1 or not 0.5 < args.minimum_share <= 1:
         parser.error("Require a positive minimum count and a name share greater than 0.5 and at most 1.")
+    if args.minimum_countries is not None and args.minimum_countries < 2:
+        parser.error("Cross-country consensus requires at least two countries.")
     try:
         report = run(args.sample, args.wgnd, args.authority, args.output,
-                     args.minimum_observations, args.minimum_share)
+                     args.minimum_observations, args.minimum_share, minimum_countries=args.minimum_countries)
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps({key: report[key] for key in ("author_positions", "baseline_status_counts", "coverage",

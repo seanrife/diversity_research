@@ -1,0 +1,20 @@
+{
+  "papers": 69851862,
+  "positions": 301579295,
+  "empty": 481404,
+  "baseline_covered": 216052673,
+  "consensus_covered": 218118915,
+  "baseline_complete": 34274749,
+  "consensus_complete": 35181318,
+  "gained": 2079985,
+  "lost": 13743,
+  "gained_complete": 912727,
+  "lost_complete": 6158,
+  "baseline_any": 63317305,
+  "consensus_any": 63484721,
+  "wgnd_votes_added": 115400262,
+  "citations_sha256": "c5e15a453009b7cc0efe839319820ef936c0f89bcbbcb5f18e15bd721298124a",
+  "wgnd_sha256": "5b77ba64689dee810fa5675f4ad82900623d690432740bb8929f3949590d7723",
+  "source_row_groups": 578,
+  "consensus_name_keys": 6324
+}

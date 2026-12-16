@@ -1,0 +1,18 @@
+{
+  "method": "multiple_lists_90",
+  "person_screens": {
+    "nobel": false,
+    "nobel/novel": false,
+    "paris": true,
+    "paris/novel": false
+  },
+  "delegations": 32,
+  "below_coverage": 2,
+  "above_risk": 3,
+  "failing_groups": [
+    "paris/group/Inde",
+    "paris/group/R\u00e9publique de Cor\u00e9e",
+    "paris/group/R\u00e9publique populaire de Chine"
+  ],
+  "representative_author_validation": false
+}

@@ -16,9 +16,13 @@ The study asks how name-based measures of team diversity relate to visibility an
 
 The [reported-run manifest](../config/reported-runs.toml) records the available evidence for the numbers from these runs. The main [run map](../README.md#run-order-for-a-new-enriched-analysis) follows data dependencies. Git history records the order in which the implementation changed.
 
+## Primary gender classification
+
+On December 15, 2026, we chose standalone packaged nomquamgender 0.1.4 as the sole primary gender name-association classifier. Use the existing .10 and .90 cutoffs and preserve abstentions as missing. Keep WGND, Genni, SexMac, SSNgender, restricted nomquamgender and combinations for comparisons. They do not fill gaps in the primary classification. The choice sets the project workflow. The corpus coverage audit and the earlier validation study describe its available evidence. [Classification output](methods.md#primary-gender-classification-on-enriched-bylines) · [Validation study](../research/gender/README.md)
+
 ## Open study design decisions
 
 - **Population and follow-up.** Choose publication years, document types, team-size criteria, and the citation window. The earlier proposals include mature cohorts and fixed follow-up periods. The available Scite snapshot supplies aggregate counts without citation dates.
-- **Demographic measurement.** Choose primary measures and the treatment of ambiguous and unavailable names. Cross-method ethnicity agreement needs a documented label crosswalk. The current comparison retains native ethnicity labels in cross-tabulations.
+- **Demographic measurement.** Choose paper-level diversity measures and how to account for incomplete classifications in the analysis. Cross-method ethnicity agreement needs a documented label crosswalk. The current comparison retains native ethnicity labels in cross-tabulations.
 - **Outcomes and estimands.** Specify whether an outcome counts citation statements or unique citing papers, how to handle papers with no statements, and which covariates and sensitivity analyses belong in the model.
 - **Coverage and selection.** Decide how to handle incomplete bylines and classification abstentions. Compare coverage across years, fields, and team sizes before choosing any coverage-based inclusion rule. Retain the full denominator and report exclusions.

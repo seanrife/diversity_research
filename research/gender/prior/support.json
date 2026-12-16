@@ -1,0 +1,126 @@
+{
+  "positions": 10336,
+  "papers": 2048,
+  "annotated": {
+    "academic": 5779,
+    "physicians": 6131,
+    "trialists": 32968
+  },
+  "minimum_country_observations": 20,
+  "minimum_share": 0.95,
+  "minimum_countries": 3,
+  "rules": {
+    "WGND alone": {
+      "positions": 6057,
+      "bylines": 728,
+      "academic": {
+        "assigned": 4315,
+        "mismatch": 46
+      },
+      "trialists": {
+        "assigned": 27785,
+        "mismatch": 120
+      },
+      "physicians": {
+        "assigned": 5321,
+        "mismatch": 13
+      }
+    },
+    "at least three": {
+      "positions": 4794,
+      "bylines": 531,
+      "academic": {
+        "assigned": 3742,
+        "mismatch": 12
+      },
+      "trialists": {
+        "assigned": 23976,
+        "mismatch": 38
+      },
+      "physicians": {
+        "assigned": 4116,
+        "mismatch": 2
+      }
+    },
+    "at least two": {
+      "positions": 5675,
+      "bylines": 700,
+      "academic": {
+        "assigned": 4340,
+        "mismatch": 31
+      },
+      "trialists": {
+        "assigned": 27967,
+        "mismatch": 142
+      },
+      "physicians": {
+        "assigned": 4773,
+        "mismatch": 28
+      }
+    },
+    "at least two or WGND with country support": {
+      "positions": 5885,
+      "bylines": 760,
+      "academic": {
+        "assigned": 4459,
+        "mismatch": 32
+      },
+      "trialists": {
+        "assigned": 28266,
+        "mismatch": 148
+      },
+      "physicians": {
+        "assigned": 5210,
+        "mismatch": 28
+      }
+    },
+    "at least two or WGND": {
+      "positions": 6424,
+      "bylines": 858,
+      "academic": {
+        "assigned": 4683,
+        "mismatch": 61
+      },
+      "trialists": {
+        "assigned": 28954,
+        "mismatch": 188
+      },
+      "physicians": {
+        "assigned": 5490,
+        "mismatch": 34
+      }
+    },
+    "at least one": {
+      "positions": 7050,
+      "bylines": 992,
+      "academic": {
+        "assigned": 5031,
+        "mismatch": 115
+      },
+      "trialists": {
+        "assigned": 30398,
+        "mismatch": 294
+      },
+      "physicians": {
+        "assigned": 5786,
+        "mismatch": 66
+      }
+    }
+  },
+  "versions": {
+    "python": "3.15.2",
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "pyarrow": "26.0.1"
+  },
+  "sha256": {
+    "output/agreement/gender_evidence/reference/all.csv": "3e55498cba6ef387a74e3f14fd16b9605b4743e64d4202fd16fa769af6d04281",
+    "output/agreement/gender_evidence/reference/hemonc.tab": "46ef025e642b4b04a3257d37ceb161aefbbbbfecfb9ee48b560cb24ff52afec2",
+    "output/agreement/gender_evidence/reference/physicians.dta": "dd7be2385194c4c6e809d7a8726b15a9e1a4184ae255973934e15ed1e2a6f94e",
+    "data/wgnd.parquet": "5b77ba64689dee810fa5675f4ad82900623d690432740bb8929f3949590d7723",
+    "data/genni_ethnea.parquet": "96b6f1569d099eaf710ff969c6265a15ebe9f9fe912df85a57e9571233ed86d6",
+    "output/agreement/enriched_pilot/citations.parquet": "031099cebe1f06fa9dd063e6b2cb678fb847dca9064e4092e11c25acadafc091",
+    "output/agreement/enriched_pilot/authority.parquet": "d5ab4b8c6127753eb0804466a901c1c2c9dc4431019f4399521c1e696a7b65b0",
+    "output/agreement/enriched_pilot/wgnd.parquet": "4ec39136ea25e698108d36590e3ecad6678f56f06c970846f196a7f9fbe965ae"
+  }
+}

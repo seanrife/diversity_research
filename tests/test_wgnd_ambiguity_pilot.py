@@ -1,7 +1,7 @@
 from collections import Counter
 import unittest
 
-from diversity_research.wgnd_ambiguity_pilot import affiliation_countries, weighted_label
+from diversity_research.wgnd_ambiguity_pilot import affiliation_countries, consensus_label, weighted_label
 
 
 class WGNDAmbiguityPilotTests(unittest.TestCase):
@@ -13,6 +13,21 @@ class WGNDAmbiguityPilotTests(unittest.TestCase):
         self.assertEqual(weighted_label(Counter({"M": 94, "?": 6}), 20, 0.95),
                          (None, "below_minimum_share"))
         self.assertEqual(weighted_label(Counter(M=19), 20, 0.95), (None, "insufficient_observations"))
+
+    def test_consensus_requires_three_supported_countries_at_the_threshold(self):
+        counts = {"US": Counter(M=99, F=1), "GB": Counter(M=100), "CA": Counter(M=19, F=1),
+                  "FR": Counter(F=19)}
+        label, outcome, evidence = consensus_label(counts, 20, 0.95, 3)
+        self.assertEqual((label, outcome), ("male", "added"))
+        self.assertEqual(evidence, {"supporting_countries": ["CA", "GB", "US"], "weakest_share": 0.95})
+        counts.pop("CA")
+        self.assertEqual(consensus_label(counts, 20, 0.95, 3), (None, "insufficient_countries", None))
+
+    def test_consensus_gives_each_eligible_country_a_veto(self):
+        counts = {"US": Counter(M=100000), "GB": Counter(M=100), "CA": Counter(M=20), "FR": Counter(F=20)}
+        self.assertEqual(consensus_label(counts, 20, 0.95, 3), (None, "no_consensus", None))
+        counts["FR"] = Counter({"M": 18, "?": 2})
+        self.assertEqual(consensus_label(counts, 20, 0.95, 3), (None, "no_consensus", None))
 
     def test_country_requires_a_unique_compatible_author_at_the_same_position(self):
         authors = [{"given": "Jean", "family": "Roy"}, {"given": "Andrea", "family": "Rossi"}]

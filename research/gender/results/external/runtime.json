@@ -1,0 +1,26 @@
+{
+  "seed": 20261214,
+  "python": "3.15.2",
+  "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.35",
+  "unicode": "17.0.0",
+  "packages": {
+    "pandas": "3.1.2",
+    "pyarrow": "26.0.1",
+    "numpy": "2.5.5",
+    "Unidecode": "1.4.0"
+  },
+  "run_seconds": 34.407,
+  "input_seconds": 29.613,
+  "predictions_seconds": 3.06,
+  "lookup_on_cache_creation": {
+    "WGND": 2.718,
+    "Michael": 0.312,
+    "nom_SSA_Chinese": 2.622,
+    "Author-ity": 19.082,
+    "matching": 0.808,
+    "unique_queries": 13179,
+    "records": 20316,
+    "isolated_tables_seconds": 2.604
+  },
+  "peak_process_rss_kib": 1270088
+}

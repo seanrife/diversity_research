@@ -1,0 +1,242 @@
+{
+  "papers": 2048,
+  "multi": 1725,
+  "positions": 10336,
+  "empty": 13,
+  "comparison": "four",
+  "minimum_share": 0.9,
+  "restricted_ids": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    33,
+    34
+  ],
+  "methods": {
+    "four": {
+      "positions": {
+        "count": 7050,
+        "gained": 0,
+        "lost": 0
+      },
+      "any_papers": {
+        "count": 1881,
+        "gained": 0,
+        "lost": 0
+      },
+      "complete": {
+        "count": 992,
+        "gained": 0,
+        "lost": 0
+      },
+      "complete_multi": {
+        "count": 739,
+        "gained": 0,
+        "lost": 0
+      },
+      "with_pair": {
+        "count": 1406,
+        "gained": 0,
+        "lost": 0
+      }
+    },
+    "packaged": {
+      "positions": {
+        "count": 6428,
+        "gained": 372,
+        "lost": 994
+      },
+      "any_papers": {
+        "count": 1774,
+        "gained": 26,
+        "lost": 133
+      },
+      "complete": {
+        "count": 880,
+        "gained": 80,
+        "lost": 192
+      },
+      "complete_multi": {
+        "count": 640,
+        "gained": 76,
+        "lost": 175
+      },
+      "with_pair": {
+        "count": 1298,
+        "gained": 46,
+        "lost": 154
+      }
+    },
+    "four_plus_packaged": {
+      "positions": {
+        "count": 7412,
+        "gained": 371,
+        "lost": 9
+      },
+      "any_papers": {
+        "count": 1906,
+        "gained": 26,
+        "lost": 1
+      },
+      "complete": {
+        "count": 1097,
+        "gained": 105,
+        "lost": 0
+      },
+      "complete_multi": {
+        "count": 840,
+        "gained": 101,
+        "lost": 0
+      },
+      "with_pair": {
+        "count": 1467,
+        "gained": 62,
+        "lost": 1
+      }
+    },
+    "restricted": {
+      "positions": {
+        "count": 6133,
+        "gained": 176,
+        "lost": 1093
+      },
+      "any_papers": {
+        "count": 1717,
+        "gained": 11,
+        "lost": 175
+      },
+      "complete": {
+        "count": 845,
+        "gained": 61,
+        "lost": 208
+      },
+      "complete_multi": {
+        "count": 610,
+        "gained": 58,
+        "lost": 187
+      },
+      "with_pair": {
+        "count": 1209,
+        "gained": 22,
+        "lost": 219
+      }
+    },
+    "four_plus_restricted": {
+      "positions": {
+        "count": 7217,
+        "gained": 173,
+        "lost": 6
+      },
+      "any_papers": {
+        "count": 1892,
+        "gained": 11,
+        "lost": 0
+      },
+      "complete": {
+        "count": 1066,
+        "gained": 78,
+        "lost": 4
+      },
+      "complete_multi": {
+        "count": 810,
+        "gained": 75,
+        "lost": 4
+      },
+      "with_pair": {
+        "count": 1435,
+        "gained": 29,
+        "lost": 0
+      }
+    },
+    "restricted_two": {
+      "positions": {
+        "count": 5839,
+        "gained": 116,
+        "lost": 1327
+      },
+      "any_papers": {
+        "count": 1663,
+        "gained": 9,
+        "lost": 227
+      },
+      "complete": {
+        "count": 774,
+        "gained": 40,
+        "lost": 258
+      },
+      "complete_multi": {
+        "count": 545,
+        "gained": 37,
+        "lost": 231
+      },
+      "with_pair": {
+        "count": 1163,
+        "gained": 13,
+        "lost": 256
+      }
+    },
+    "four_plus_restricted_two": {
+      "positions": {
+        "count": 7164,
+        "gained": 114,
+        "lost": 0
+      },
+      "any_papers": {
+        "count": 1890,
+        "gained": 9,
+        "lost": 0
+      },
+      "complete": {
+        "count": 1044,
+        "gained": 52,
+        "lost": 0
+      },
+      "complete_multi": {
+        "count": 788,
+        "gained": 49,
+        "lost": 0
+      },
+      "with_pair": {
+        "count": 1423,
+        "gained": 17,
+        "lost": 0
+      }
+    }
+  },
+  "sha256": {
+    "output/agreement/enriched_pilot/citations.parquet": "031099cebe1f06fa9dd063e6b2cb678fb847dca9064e4092e11c25acadafc091",
+    "output/agreement/enriched_pilot/wgnd.parquet": "4ec39136ea25e698108d36590e3ecad6678f56f06c970846f196a7f9fbe965ae",
+    "output/agreement/enriched_pilot/authority.parquet": "d5ab4b8c6127753eb0804466a901c1c2c9dc4431019f4399521c1e696a7b65b0",
+    "data/wgnd.parquet": "5b77ba64689dee810fa5675f4ad82900623d690432740bb8929f3949590d7723",
+    "output/gender_study/inputs/nom.whl": "55914319e0f40190683a7b93a4af781b38cfe4e56b617f7964956a5bd36396f6",
+    "output/gender_study/inputs/nom_sources.json": "33799c8eb3f6cb1c5d0c4c8cbe5894f310c2c07c54fdd17b3d9c8383dcde5639"
+  },
+  "python": "3.15.2",
+  "versions": {
+    "numpy": "2.5.5",
+    "pyarrow": "26.0.1",
+    "Unidecode": "1.4.0"
+  },
+  "seconds": 7.91
+}

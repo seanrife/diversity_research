@@ -99,6 +99,18 @@ poetry run python -B -m diversity_research.wgnd_ambiguity_pilot --output output/
 
 The sample had 3,239 author positions, including 1,167 with mixed codes. Baseline WGND assigned 428 labels (13.21%). The affiliation-country rule added 459 labels (27.38% total coverage) and the U.S. reference added 973 (43.25%). The affiliation rule supplied 13 additions beyond the U.S. rule, and both variants agreed on 445 of 446 shared additions. The audit gives agreement with Genni, SexMac, and SSNgender on the newly labeled positions where each comparison method also supplied a label. The pilot measures consistency across name-association methods on papers sampled for name gaps. [WGND source counts](https://github.com/IES-platform/r4r_gender/blob/main/wgnd/README.md) · [Run manifest](../config/reported-runs.toml)
 
+### Test consensus across WGND country sources
+
+On the same sample, apply a third rule to the mixed-code positions. For the original matched name key, use each national government source with at least 20 observations as one country vote. Require at least three such countries and require the same code to account for at least 95% of observations in every eligible country. Unknown codes remain in each denominator. Each country can prevent an assignment regardless of the size of its source. The audit lists the supporting country codes and weakest qualifying share for each added name key. The country codes describe the reference sources used for the lookup.
+
+```sh
+poetry run python -B -m diversity_research.wgnd_ambiguity_pilot \
+  --minimum-observations 20 --minimum-share 0.95 --minimum-countries 3 \
+  --output output/wgnd/consensus_pilot.json
+```
+
+Consensus added 903 labels, raising sample coverage from 13.21% to 41.09%. Of the 264 mixed-code positions still unresolved by consensus, 68 had fewer than three qualifying countries and 196 lacked agreement at the threshold. There were 883 shared additions with the U.S. reference and 413 with the affiliation-country rule. Both comparisons agreed on every shared label. Consensus added 20 labels beyond the U.S. reference, which added 90 beyond consensus. On positions filled by consensus and labeled by another method, agreement was 218 of 218 for Genni, 846 of 846 for SexMac, and 878 of 878 for SSNgender. The 484 matched name keys had a median of ten supporting country sources. These are coverage and agreement estimates on the cached pilot. [Run manifest](../config/reported-runs.toml)
+
 ## Citations with paper-level WGND summaries
 
 ```sh
@@ -546,3 +558,92 @@ The enriched sample had 10,336 author positions on the same 2,048 DOIs. Gender a
 ## Study design proposals
 
 A mature publication cohort, fixed citation windows, inclusion criteria for multi-author or original research papers, and models for citation counts and proportions are study design choices awaiting confirmation. The pipeline prepares data for evaluating those choices. In particular, the minified file's coverage filter changes the eligible population. Use the full enriched file and its denominator to quantify that selection before choosing an analysis population.
+
+## Gender evidence comparison
+
+The exploratory comparison evaluates all 15 nonempty subsets of WGND, Genni, SexMac and SSNgender. For each subset it varies the minimum number supporting the assigned label. Unanimity requires every available label to agree. Majority allows dissent when one label has more votes than the other. Both rules abstain on ties. Several methods use overlapping name evidence, so vote counts measure corroboration without establishing independent confirmation.
+
+Coverage counts authorships and nonempty complete bylines in the enriched 2,048-paper agreement pilot. The separate reference comparison uses the published Santamaría–Mihaljević records, joining the supplied first and middle names as the given-name field. Its error denominator is the number of classified records with a binary reference annotation. The output also counts assignments to records with unknown reference labels. The reference labels were curated from several source datasets and have different provenance from voluntary self-identification. Choosing a rule on this benchmark makes its measured performance exploratory. [Benchmark study](https://doi.org/10.7717/peerj-cs.156)
+
+Run from the repository root with the enriched pilot in place. Keep the downloaded names local. The second command variant applies the existing three-country WGND rule to ambiguous keys before combining methods.
+
+```sh
+work=output/agreement/gender_evidence
+mkdir -p -m 700 "$work/reference"
+curl -fsSL https://raw.githubusercontent.com/GenderGapSTEM-PublicationAnalysis/name-gender-inference/8488c9e2459924273f71ecf205642370cbfd530b/name_gender_inference/test_data/raw_data/all.csv -o "$work/reference/all.csv"
+echo "3e55498cba6ef387a74e3f14fd16b9605b4743e64d4202fd16fa769af6d04281  $work/reference/all.csv" | sha256sum -c -
+poetry run python -B -m diversity_research.gender_evidence "$work/reference/all.csv" > "$work/comparison.csv"
+poetry run python -B -m diversity_research.gender_evidence --wgnd-consensus --paired-report "$work/paired.json" "$work/reference/all.csv" > "$work/consensus.csv"
+```
+
+### Validation on clinical trialists
+
+The VanHelene et al. release provides given names and counts of men and women. Its 32,968 included trialists have a resolved given name and a binary reference annotation. This validation exercises strict WGND or cross-country WGND alongside SexMac and SSNgender. Genni requires a surname. Count each trialist once using one copy of the published name frequencies, ignore the API predictions, and count errors only among assigned labels. The cohorts may overlap bibliographic sources used in the dictionaries. [Study](https://doi.org/10.1371/journal.pdig.0000456) · [Harvard Dataverse release](https://doi.org/10.7910/DVN/HZSTFZ)
+
+```sh
+work=output/agreement/gender_evidence
+mkdir -p -m 700 "$work/reference"
+curl -fsSL https://dataverse.harvard.edu/api/access/datafile/8141650 -o "$work/reference/hemonc.tab"
+echo "46ef025e642b4b04a3257d37ceb161aefbbbbfecfb9ee48b560cb24ff52afec2  $work/reference/hemonc.tab" | sha256sum -c -
+poetry run python -B -m diversity_research.gender_trialist_validation --paired-report "$work/trialist_changes.json" "$work/reference/hemonc.tab" > "$work/trialists.csv"
+```
+
+The same three-method validation can use Sebo's 6,131 Swiss physician records. Only the given name and the study's reference label are used. In both cohorts the paired report tracks gains, losses, and their respective mismatch counts for a minimum of one label with no dissent. It estimates the difference in mismatch rates among classified records using 4,000 paired bootstrap draws over distinct recorded given names. This interval describes within-cohort variability and depends on treating name groups as independent. [Physician study](https://pubmed.ncbi.nlm.nih.gov/34629970/) · [Source data](https://doi.org/10.17605/OSF.IO/KR2MX)
+
+```sh
+work=output/agreement/gender_evidence
+curl -fsSL https://osf.io/download/wjv7q/ -o "$work/reference/physicians.dta"
+echo "dd7be2385194c4c6e809d7a8726b15a9e1a4184ae255973934e15ed1e2a6f94e  $work/reference/physicians.dta" | sha256sum -c -
+poetry run python -B -m diversity_research.gender_trialist_validation --swiss-physicians --paired-report "$work/physician_changes.json" "$work/reference/physicians.dta" > "$work/physicians.csv"
+```
+
+### Full-corpus cross-country WGND comparison
+
+Run this aggregate comparison on the final enriched bylines after the full WGND and Author-ity exports are complete. Both alternatives accept a single label and require agreement among all methods that give a label. The alternative applies cross-country consensus only to previously ambiguous WGND keys. A new WGND vote can fill a gap, agree with an existing label, or create dissent and make a position unresolved.
+
+```sh
+mkdir -p -m 700 output/agreement/gender_evidence
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 poetry run python -B -m diversity_research.full_gender_evidence --workers 6 > output/agreement/gender_evidence/full_consensus.json
+```
+
+The command checks the citation and WGND input hashes, aligns both author-position exports by DOI and author index, and checks paper boundaries against the citation author counts. The denominator for complete bylines includes all citation DOIs. An empty byline contributes zero complete papers. The JSON records baseline and consensus totals, gains and losses under the paired comparison, and the number of previously ambiguous WGND positions receiving a vote. Measure external reference-label mismatches separately using the validation commands above.
+
+Across 69,851,862 DOIs, complete byline coverage rose from 49.07% to 50.37%. Cross-country WGND completed 912,727 additional bylines and made 6,158 previously complete bylines incomplete. Author-position coverage rose from 71.64% to 72.33%. The expanded rule is a candidate for higher coverage, with strict WGND available as a sensitivity comparison.
+
+Accuracy evidence is strongest for the observed reference cohorts. Among newly classified records, the four-method comparison had zero mismatches in 27 academic-author records. The three given-name methods had one mismatch in 53 trialists and zero in 55 Swiss physicians. The overall trialist mismatch-rate change was +0.0016 percentage points, with a paired name bootstrap interval of −0.0027 to +0.0090 points. These results leave uncertainty about mismatch rates among the newly covered authorships in the interdisciplinary corpus. Establishing accuracy preservation for those authorships requires a corpus-relevant reference sample and a prespecified acceptable change in mismatch rate. [Run manifest](../config/reported-runs.toml)
+
+For an accuracy sensitivity analysis, let `b` be the strict rule's true error rate among classified positions and `l` the true error rate among positions the consensus rule makes unresolved. Adding a WGND vote cannot reverse a label under the no-dissent rule. With 2,079,985 newly classified positions and 13,743 newly unresolved positions, the consensus rule preserves overall accuracy among classified positions if the error rate among newly classified positions is at most `b + (13743 / 2079985) × (l − b)`. Using the academic benchmark's strict-rule mismatch rate of 116/5,005 as an illustrative baseline, the threshold ranges from 2.30% to 2.96% as the error rate among removed classifications ranges from zero to 100%. This is a sensitivity calculation. The actual full-corpus baseline error rate is unknown.
+
+### Contribution of each method with the other three available
+
+In the enriched pilot, adding each method to the other three under the one-label, no-dissent rule increased net coverage. Cross-country WGND added 738 classified positions and 194 complete bylines. Genni added 132 positions and 12 complete bylines. SexMac added 172 positions and 59 complete bylines. SSNgender added 226 positions and 23 complete bylines. These are separate comparisons against different three-method subsets. A method can supply the only available label or introduce dissent, so each difference is a net contribution.
+
+On the academic benchmark, the four-method mismatch rate was 115/5,031 (2.29%). The rate was 89/4,693 (1.90%) with WGND omitted, 113/4,935 (2.29%) with Genni omitted, 101/4,906 (2.06%) with SexMac omitted, and 99/4,974 (1.99%) with SSNgender omitted. These rates describe each rule's classified subset. A comparison on labeled records whose outcome changes is needed to estimate the error cost of the added coverage. [Subset results](../output/agreement/gender_evidence/consensus.csv)
+
+### Error by number of agreeing methods
+
+For the four-method combination with cross-country WGND, subtract adjacent cumulative no-dissent rules to isolate each level of support. The academic benchmark recorded 84/691 mismatches with exactly one label, 19/598 with two, 12/1,285 with three, and 0/2,457 with four. The one-label rule completes 992 of 2,048 pilot bylines. Requiring at least two agreed labels completes 700, a difference of 292 bylines. As a separate check, single-label assignments had 152/2,431 mismatches in the clinical trialist validation and 38/1,013 in the Swiss physician validation. Both clinical benchmarks use three given-name methods. Error rates are cohort-specific and the method votes can share source evidence.
+
+### Primary gender classification on enriched bylines
+
+Use the `packaged_association` column from the nomquamgender shards in `output/nomquamgender/full_enriched_by_doi/`. Join by `(doi, author_index)` on the same enriched byline snapshot. The packaged rule assigns the F association at a score of .90 or higher and the M association at .10 or lower. Keep nulls as unresolved. Use `packaged_status` to audit abstentions. Use the other association columns for comparisons only. [Decision log](decisions.md#primary-gender-classification)
+
+In the December 15 run, standalone packaged nomquamgender assigned 202,138,460 of 301,579,295 author positions (67.03%). It completed 31,901,193 of 69,851,862 bylines (45.67%). At least two assigned positions were available on 43,032,463 of 56,986,082 multi-author papers (75.51%). [Full-run audit](../output/nomquamgender/full_enriched_by_doi/_audit.json)
+
+### Full nomquamgender export on enriched bylines
+
+Run from the project root on Linux after the [four-method comparison inputs](#full-corpus-cross-country-wgnd-comparison) are available. The defaults read the final citation bylines, the matching WGND and Author-ity shards and their audits, and data/wgnd.parquet. The [study manifests](../research/gender/reproduction.md#required-snapshots) identify the pinned nomquamgender 0.1.4 wheel and per-source JSON in output/gender_study/inputs. The program reads their dictionary data offline. No additional package installation or author uploads are needed.
+
+```sh
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 poetry run python -B -m diversity_research.full_nomquamgender --workers 2
+```
+
+The default destination is `output/nomquamgender/full_enriched_by_doi/`. Specify a fresh path with `--output` for another run. Each worker loads both lookups, reads one pair of existing classifier shards at a time and processes citation batches of up to 8,192 papers. Reduce workers to one if memory is limited. Progress goes to stderr. The program stages owner-only files and publishes the directory after reconciliation. It refuses existing destinations. A failed run requires restarting from the beginning.
+
+One Parquet shard per citation row group retains each DOI and zero-based author index. The program verifies upstream citation checksums, audited DOI uniqueness and counts, dictionary hashes and every position key. Each variant has an association, status, match method, source count and female share. Packaged uses all sources. Restricted uses 26 retained sources. Restricted_two requires at least two retained sources. All use the pilot's exact given-name and first-token matching, initial exclusions and inclusive .10/.90 cutoffs. [Source details](../research/gender/methods.md)
+
+The four_association column combines country-extended WGND, Genni, SexMac and SSNgender. Each four_plus column adds one variant to the four underlying votes. A single unopposed label suffices and any dissent leaves the position unresolved. The three nomquamgender variants never vote together. Missing associations remain null. These combined columns are available for coverage comparisons.
+
+The JSON printed at completion is saved as `_audit.json`. Each method includes counts, gains and losses against the four-vote baseline. Divide positions by total positions, any_papers and complete by all papers, and complete_multi and with_pair by multi-author papers. Empty bylines stay in the paper denominator. For the current snapshot expect 578 shards, 69,851,862 papers, 301,579,295 positions and the [previous four-vote baseline](../research/gender/prior/full_consensus.json) of 218,118,915 assigned positions and 35,181,318 complete papers.
+
+To check the export on the matched pilot alone, run `poetry run python -B research/gender/followup/check_nomquamgender_export.py`. This splits the pilot into two temporary groups and compares all pilot evidence columns and coverage counts.

@@ -1,0 +1,197 @@
+{
+  "pilot_positions": 10336,
+  "pilot_papers": 2048,
+  "reference_known": 5779,
+  "baseline": {
+    "positions": 5885,
+    "bylines": 760,
+    "academic_assigned": 4459,
+    "academic_mismatch": 32
+  },
+  "exploratory_tables": {
+    "British": [
+      "GB"
+    ],
+    "French": [
+      "FR"
+    ],
+    "Nordic": [
+      "DK",
+      "NO",
+      "SE"
+    ]
+  },
+  "country_min_n": 20,
+  "min_share": 0.95,
+  "baseline_min_countries": 3,
+  "eligible_within_selected_tables_min_countries": 1,
+  "additional_counts": {
+    "top_label_other_method_agrees": {
+      "positions": 31,
+      "bylines": 11,
+      "academic_assigned": 48,
+      "academic_mismatch": 4
+    },
+    "top_label_allow_no_other_label": {
+      "positions": 69,
+      "bylines": 30,
+      "academic_assigned": 104,
+      "academic_mismatch": 8
+    },
+    "one_in_set_other_method_agrees": {
+      "positions": 3,
+      "bylines": 0,
+      "academic_assigned": 1,
+      "academic_mismatch": 0
+    },
+    "one_in_set_allow_no_other_label": {
+      "positions": 3,
+      "bylines": 0,
+      "academic_assigned": 1,
+      "academic_mismatch": 0
+    },
+    "no_ethnicolr_relax_minimum_other_method_agrees": {
+      "positions": 49,
+      "bylines": 11,
+      "academic_assigned": 36,
+      "academic_mismatch": 7
+    },
+    "no_ethnicolr_relax_minimum_allow_no_other_label": {
+      "positions": 121,
+      "bylines": 22,
+      "academic_assigned": 71,
+      "academic_mismatch": 15
+    },
+    "top_label_other_method_agrees_beyond_relaxing_minimum": {
+      "positions": 28,
+      "bylines": 11,
+      "academic_assigned": 45,
+      "academic_mismatch": 4
+    },
+    "accept_lone_gender_label_if_ethnicolr_set_size_one": {
+      "positions": 173,
+      "bylines": 10,
+      "academic_assigned": 43,
+      "academic_mismatch": 12
+    }
+  },
+  "pilot_by_ethnicolr_top_label": {
+    "Africans": [
+      214,
+      142
+    ],
+    "British": [
+      1476,
+      1359
+    ],
+    "EastAsian": [
+      2225,
+      353
+    ],
+    "EastEuropean": [
+      611,
+      519
+    ],
+    "French": [
+      424,
+      382
+    ],
+    "Germanic": [
+      899,
+      824
+    ],
+    "Hispanic": [
+      596,
+      494
+    ],
+    "IndianSubContinent": [
+      570,
+      304
+    ],
+    "Italian": [
+      491,
+      446
+    ],
+    "Japanese": [
+      476,
+      412
+    ],
+    "Jewish": [
+      60,
+      44
+    ],
+    "Muslim": [
+      556,
+      377
+    ],
+    "Nordic": [
+      268,
+      229
+    ],
+    "unscored": [
+      1470,
+      0
+    ]
+  },
+  "model": {
+    "model": "wikipedia-full-name",
+    "ethnicolr_version": "2.1.0",
+    "model_source": "https://huggingface.co/gojiberries/ethnicolr/resolve/0b89b64ea7b8ace75917ab3681e0358e08ed6a5c/wiki/lstm/wiki_name_lstm_pt.pt",
+    "artifact_commit": "0b89b64ea7b8ace75917ab3681e0358e08ed6a5c",
+    "artifact_license": "MIT",
+    "artifact_sha256": {
+      "wiki_name_lstm_pt.pt": "cf643ee2e3d52d81902fa6b754671ea7436258d4f9699a96c13cb2b498fffc96",
+      "wiki_name_labels_pt.json": "04b95f0da8005b31705c987bfc3afa49bce737a7ff0089f87fb890b8f4cb805e",
+      "wiki_name_vocab_pt.json": "7df92fa80687bc4e3dd2844efb21d392d0f6a6bbe38175debeaefa1836f5b9f1",
+      "wiki_name_stats_pt.json": "a9ab8f8d0a4333b9be098e9e19bbf29cb09bb1163d9e0b51aec00935e467d094"
+    },
+    "class_labels": [
+      "Asian,GreaterEastAsian,EastAsian",
+      "Asian,GreaterEastAsian,Japanese",
+      "Asian,IndianSubContinent",
+      "GreaterAfrican,Africans",
+      "GreaterAfrican,Muslim",
+      "GreaterEuropean,British",
+      "GreaterEuropean,EastEuropean",
+      "GreaterEuropean,Jewish",
+      "GreaterEuropean,WestEuropean,French",
+      "GreaterEuropean,WestEuropean,Germanic",
+      "GreaterEuropean,WestEuropean,Hispanic",
+      "GreaterEuropean,WestEuropean,Italian",
+      "GreaterEuropean,WestEuropean,Nordic"
+    ],
+    "reference_population": "unique notable person (Wikipedia/Wikidata)",
+    "prediction_set_reference_coverage": 0.9,
+    "device": "cpu",
+    "torch_version": "2.15.0",
+    "batch_size": 1024,
+    "torch_cpu_threads": 2,
+    "model_revision": "sha256:c60b57664f10bc0c6091abb2102e887b761a9d18237164c7777e46683bb57d16",
+    "calibration_status": "legacy-unaudited"
+  },
+  "unresolved_pilot_set_size": {
+    "0": 1470,
+    "1": 523,
+    "2": 272,
+    "3": 223,
+    "4": 223,
+    "5": 229,
+    "6": 208,
+    "7": 185,
+    "8": 174,
+    "9": 156,
+    "10": 176,
+    "11": 195,
+    "12": 261,
+    "13": 156
+  },
+  "inputs_sha256": {
+    "output/agreement/gender_evidence/reference/all.csv": "3e55498cba6ef387a74e3f14fd16b9605b4743e64d4202fd16fa769af6d04281",
+    "data/wgnd.parquet": "5b77ba64689dee810fa5675f4ad82900623d690432740bb8929f3949590d7723",
+    "data/genni_ethnea.parquet": "96b6f1569d099eaf710ff969c6265a15ebe9f9fe912df85a57e9571233ed86d6",
+    "output/agreement/enriched_pilot/citations.parquet": "031099cebe1f06fa9dd063e6b2cb678fb847dca9064e4092e11c25acadafc091",
+    "output/agreement/enriched_pilot/authority.parquet": "d5ab4b8c6127753eb0804466a901c1c2c9dc4431019f4399521c1e696a7b65b0",
+    "output/agreement/enriched_pilot/wgnd.parquet": "4ec39136ea25e698108d36590e3ecad6678f56f06c970846f196a7f9fbe965ae",
+    "output/agreement/enriched_pilot/ethnicolr.parquet": "cca71c621bc11976d58613714f4e68bf5589b4b16b902652205e477f95071a10"
+  }
+}

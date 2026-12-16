@@ -1,0 +1,17 @@
+{
+  "nom_sources.json": {
+    "url": "https://osf.io/download/srpc7/",
+    "sha256": "33799c8eb3f6cb1c5d0c4c8cbe5894f310c2c07c54fdd17b3d9c8383dcde5639",
+    "license": "OSF tz38q, source-specific terms not established, local only"
+  },
+  "source_table.pdf": {
+    "url": "https://osf.io/download/qyts2/",
+    "sha256": "24f608d32adcedea448de577fa6e4d343313e910236446eb8210422153c3a15f",
+    "license": "OSF tz38q supplementary source inventory, local only"
+  },
+  "wiki_NamesOut.txt": {
+    "url": "https://raw.githubusercontent.com/nicolasberube/Wiki-Gendersort/cd046e3e778c903de183f5eb8a380e68a6b86485/NamesOut.txt",
+    "sha256": "5ea927e4e2e9f78a2bbf42669c65fe192b35ea5a0a28a199648b52066d15c861",
+    "license": "No explicit table license verified. Local audit only."
+  }
+}

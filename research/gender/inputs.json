@@ -1,0 +1,104 @@
+{
+  "output/gender_study/inputs/nom.whl": {
+    "url": "https://files.pythonhosted.org/packages/90/e8/b02e5e101cbda87d67c2fdd76e59b8f5c8e6eadb244f739ef7e06eb91591/nomquamgender-0.1.4-py3-none-any.whl",
+    "sha256": "55914319e0f40190683a7b93a4af781b38cfe4e56b617f7964956a5bd36396f6",
+    "license": "MIT, nomquamgender 0.1.4",
+    "external": false
+  },
+  "output/gender_study/inputs/paris.csv": {
+    "url": "https://static.data.gouv.fr/resources/les-athletes-des-jeaux-olympiques-de-paris-2024/20250502-164217/paris2024-athletes.csv",
+    "sha256": "fc9192c9c89282c51fe63d5d819140a9c4cdc020b59055edb238da37c86b19d8",
+    "license": "ODbL R\u00e9seau Canop\u00e9 Paris 2024",
+    "external": true
+  },
+  "output/gender_study/inputs/pinyin.txt": {
+    "url": "https://dataverse.harvard.edu/api/access/datafile/14544271",
+    "sha256": "0ee26d0b0de3776184bff98396584d3cbf22737d1aa252b22992972f91b328e7",
+    "license": "CC0 Dataverse UAARYY v3.0",
+    "external": false
+  },
+  "output/gender_study/inputs/chinese.txt": {
+    "url": "https://dataverse.harvard.edu/api/access/datafile/14544259",
+    "sha256": "771fe1e51cf471fd5de348196bec500613de8a74d5a9ae5b3c0bd24dba0b207c",
+    "license": "CC0 Dataverse UAARYY v3.0",
+    "external": false
+  },
+  "output/gender_study/inputs/sexmachine.tar.gz": {
+    "url": "https://files.pythonhosted.org/packages/dd/01/cc5b32af2b3658079736bd865019aeb8db04f9c5764eac72185c276f3aac/SexMachine-0.1.1.tar.gz",
+    "sha256": "d8059c2c9fe4d8bc3eb3293ae5f4891ca6961274b8cf4869f5c1e5d2901b024e",
+    "license": "dictionary GFDL 1.2+, code GPLv3, SexMachine 0.1.1",
+    "external": false
+  },
+  "output/gender_study/inputs/nobel.json": {
+    "url": "https://api.nobelprize.org/2.1/laureates?limit=2000",
+    "sha256": "5a33a0d1267d9551b92448e67df7041072c9246467f7e8d97ba11099ef80ebcd",
+    "license": "Nobel Prize API terms, see report",
+    "external": true
+  },
+  "output/gender_study/inputs/ssa.txt": {
+    "url": "https://raw.githubusercontent.com/hackerb9/ssa-baby-names/0b1a1316457d55447d1a1f7bfe57ee15e53cc2f0/alldata.txt",
+    "sha256": "7c8ca3c1ef72de0b0222a6c62bff494cc60c1d37e41b0745ede6570250e07f9a",
+    "license": "SSA public data via third party, mirror terms unverified",
+    "external": false
+  },
+  "output/gender_study/inputs/faker.whl": {
+    "url": "https://files.pythonhosted.org/packages/c2/01/6acc8b4dba4154cd93b444382a9ad3c099557aac577bdc7d66373e0a0c68/Faker-33.3.1-py3-none-any.whl",
+    "sha256": "ac4cf2f967ce02c898efa50651c43180bd658a7707cfd676fcc5410ad1482c03",
+    "license": "MIT Faker 33.3.1, provider lists may have additional terms",
+    "external": true
+  },
+  "data/wgnd.parquet": {
+    "url": "config/inputs.toml",
+    "sha256": "5b77ba64689dee810fa5675f4ad82900623d690432740bb8929f3949590d7723",
+    "license": "project access / see sources in report",
+    "external": false
+  },
+  "data/genni_ethnea.parquet": {
+    "url": "config/inputs.toml",
+    "sha256": "96b6f1569d099eaf710ff969c6265a15ebe9f9fe912df85a57e9571233ed86d6",
+    "license": "project access / see sources in report",
+    "external": false
+  },
+  "output/agreement/enriched_pilot/citations.parquet": {
+    "url": "docs/methods.md",
+    "sha256": "031099cebe1f06fa9dd063e6b2cb678fb847dca9064e4092e11c25acadafc091",
+    "license": "project access / see sources in report",
+    "external": false
+  },
+  "output/agreement/enriched_pilot/authority.parquet": {
+    "url": "docs/methods.md",
+    "sha256": "d5ab4b8c6127753eb0804466a901c1c2c9dc4431019f4399521c1e696a7b65b0",
+    "license": "project access / see sources in report",
+    "external": false
+  },
+  "output/agreement/enriched_pilot/wgnd.parquet": {
+    "url": "docs/methods.md",
+    "sha256": "4ec39136ea25e698108d36590e3ecad6678f56f06c970846f196a7f9fbe965ae",
+    "license": "project access / see sources in report",
+    "external": false
+  },
+  "output/agreement/enriched_pilot/ethnicolr.parquet": {
+    "url": "docs/methods.md",
+    "sha256": "cca71c621bc11976d58613714f4e68bf5589b4b16b902652205e477f95071a10",
+    "license": "project access / see sources in report",
+    "external": false
+  },
+  "output/agreement/gender_evidence/reference/all.csv": {
+    "url": "docs/methods.md",
+    "sha256": "3e55498cba6ef387a74e3f14fd16b9605b4743e64d4202fd16fa769af6d04281",
+    "license": "project access / see sources in report",
+    "external": false
+  },
+  "output/agreement/gender_evidence/reference/hemonc.tab": {
+    "url": "docs/methods.md",
+    "sha256": "46ef025e642b4b04a3257d37ceb161aefbbbbfecfb9ee48b560cb24ff52afec2",
+    "license": "project access / see sources in report",
+    "external": false
+  },
+  "output/agreement/gender_evidence/reference/physicians.dta": {
+    "url": "docs/methods.md",
+    "sha256": "dd7be2385194c4c6e809d7a8726b15a9e1a4184ae255973934e15ed1e2a6f94e",
+    "license": "project access / see sources in report",
+    "external": false
+  }
+}
