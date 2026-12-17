@@ -667,3 +667,32 @@ For a paper with `n` classified positions and label counts `n_k`, pairwise diver
 The pairwise fields in `papers.parquet` are the team-size-corrected Blau indices.
 For a coverage threshold, divide the count classified under each rule by
 `author_count` where positive.
+
+### Exploratory, confirmatory, and holdout exports
+
+Run the export from the repository root after producing `papers.parquet`.
+
+```sh
+poetry run python -B -m diversity_research.split_paper_analysis
+```
+
+The command writes three Parquet files and a manifest to `output/analysis/`.
+Use `--source` and a fresh `--output` path to test with a pilot. Use the
+recorded default seed (20261217) and the same source snapshot to reproduce
+assignments. The manifest records the source checksum and the exact native
+labels represented by the numeric category count columns.
+
+Within each publication-year, OpenAlex-field, and team-size stratum, the
+program orders DOIs by a seeded hash and cycles through five slots from a
+seeded starting offset. Each five-paper cycle allocates one paper to
+exploratory analysis, two to confirmation, and two to holdout. Small strata
+can have fewer papers than slots. Missing year, field, or team size is
+retained. The team-size bands are 0, 1, 2, 3–5, 6–10, 11–20, and 21 or more.
+Allocation precedes analysis eligibility and uses neither citations nor
+classification results. Coverage is undefined for zero or missing team size.
+
+In R, open the exploratory file with `arrow::open_dataset()` to select or
+filter before collecting data. Read the confirmatory file after freezing the
+analysis plan and reserve the holdout file until the confirmatory results
+are recorded. Papers by the same author can appear across splits, so this
+design supports replication within the same bibliometric snapshot.
