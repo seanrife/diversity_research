@@ -626,9 +626,11 @@ For the four-method combination with cross-country WGND, subtract adjacent cumul
 
 ### Primary gender classification on enriched bylines
 
-Use the `packaged_association` column from the nomquamgender shards in `output/nomquamgender/full_enriched_by_doi/`. Join by `(doi, author_index)` on the same enriched byline snapshot. The packaged rule assigns the F association at a score of .90 or higher and the M association at .10 or lower. Keep nulls as unresolved. Use `packaged_status` to audit abstentions. Use the other association columns for comparisons only. [Decision log](decisions.md#primary-gender-classification)
+Use `packaged_association` from the nomquamgender shards in `output/nomquamgender/full_enriched_by_doi/` or their merged Parquet file. Join by `(doi, author_index)` on the same enriched byline snapshot. The packaged rule assigns the F association at a score of .90 or higher and the M association at .10 or lower. Keep nulls as unresolved. Use `packaged_status` to audit abstentions. Use the other association columns for comparisons only. [Decision log](decisions.md#primary-gender-classification)
 
 In the December 15 run, standalone packaged nomquamgender assigned 202,138,460 of 301,579,295 author positions (67.03%). It completed 31,901,193 of 69,851,862 bylines (45.67%). At least two assigned positions were available on 43,032,463 of 56,986,082 multi-author papers (75.51%). [Full-run audit](../output/nomquamgender/full_enriched_by_doi/_audit.json)
+
+To use one file for downstream joins, merge the shards into `output/nomquamgender/full_enriched_by_doi.parquet`. Keep the audit at `output/nomquamgender/full_enriched_by_doi/_audit.json` and verify the merged copy against the shards before removing them. [Merge command](../README.md#combine-parquet-shards)
 
 ### Full nomquamgender export on enriched bylines
 
@@ -647,3 +649,21 @@ The four_association column combines country-extended WGND, Genni, SexMac and SS
 The JSON printed at completion is saved as `_audit.json`. Each method includes counts, gains and losses against the four-vote baseline. Divide positions by total positions, any_papers and complete by all papers, and complete_multi and with_pair by multi-author papers. Empty bylines stay in the paper denominator. For the current snapshot expect 578 shards, 69,851,862 papers, 301,579,295 positions and the [previous four-vote baseline](../research/gender/prior/full_consensus.json) of 218,118,915 assigned positions and 35,181,318 complete papers.
 
 To check the export on the matched pilot alone, run `poetry run python -B research/gender/followup/check_nomquamgender_export.py`. This splits the pilot into two temporary groups and compares all pilot evidence columns and coverage counts.
+
+### Paper-level gender and ethnicity diversity
+
+Run from the repository root with DuckDB and the merged nomquamgender and Ethnicolr exports in place.
+
+```sh
+poetry run python -B -m diversity_research.merge_paper_diversity
+```
+
+The program checks the classification audits against the final enriched citation checksum. It partitions the projected columns by DOI and verifies that each classifier has every expected author index exactly once. It summarizes each method by DOI and left-joins the summaries to the enriched citation rows. The private output directory `output/citations_with_author_diversity/` contains `papers.parquet` and `_audit.json`. Use `--output` to select a fresh destination.
+
+The paper file retains the DOI, year, Scite counts, author count and OpenAlex field. It excludes raw bylines. Each rule supplies a map of native labels to counts, classified and distinct-category counts, and observed pairwise diversity. The rules are standalone nomquamgender (`gender`), Ethnicolr’s scored top label (`ethnicity_top`) and Ethnicolr’s scored label when the prediction set has exactly one member (`ethnicity_singleton`).
+
+For a paper with `n` classified positions and label counts `n_k`, pairwise diversity is `(n² - sum(n_k²)) / (n(n-1))`. It is null when fewer than two positions are classified. Homogeneous classified pairs give zero. All citation DOIs are retained, including empty bylines and papers without labels. The measures apply to the classified positions for each rule, so keep the coverage denominators when comparing papers or methods.
+
+The pairwise fields in `papers.parquet` are the team-size-corrected Blau indices.
+For a coverage threshold, divide the count classified under each rule by
+`author_count` where positive.

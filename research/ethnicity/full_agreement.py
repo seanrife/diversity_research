@@ -15,7 +15,7 @@ from time import perf_counter
 from pilot_agreement import GROUPS, build_mapping
 
 AUTHORITY = Path("output/ethnea/full_authority_enriched_by_doi")
-ETHNICOLR = Path("output/ethnicolr/wikipedia-full-name-enriched")
+ETHNICOLR = Path("output/ethnicolr/wikipedia-full-name-enriched.parquet")
 PARTITIONS = 32
 
 
@@ -128,8 +128,10 @@ def run(output, pilot):
         a, e = base/"authority.parquet", base/"ethnicolr.parquet"
         audits = None
     else:
-        a, e = AUTHORITY/"*.parquet", ETHNICOLR/"*.parquet"
-        paths = [folder/"_audit.json" for folder in (AUTHORITY,ETHNICOLR)]
+        a, e = AUTHORITY/"*.parquet", ETHNICOLR
+        if not e.is_file():
+            raise FileNotFoundError(f"Merged Ethnicolr input not found: {e}")
+        paths = [AUTHORITY/"_audit.json", ETHNICOLR.with_suffix("")/"_audit.json"]
         audits = [json.loads(path.read_text()) for path in paths]
         if audits[0]["citation_export_sha256"] != audits[1]["citations_sha256"]:
             raise ValueError("Source byline checksums differ")

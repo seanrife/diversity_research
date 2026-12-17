@@ -1,0 +1,40 @@
+% Aggregate counts from output/citations_with_author_diversity/_audit.json.
+\begin{table}[tbp]
+  \centering
+  \caption{Coverage of name-based gender and ethnicity classifications}
+  \label{tab:classification-coverage}
+  \smallskip
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrrr@{}}
+    \hline
+    \noalign{\vskip 3pt}
+    & \shortstack[r]{Author\\positions}
+    & \multicolumn{2}{c}{All papers}
+    & \shortstack[r]{Multi-author\\papers} \\
+    \noalign{\vskip 2pt}
+    \cline{3-4}
+    \noalign{\vskip 3pt}
+    Classification rule & Classified & \shortstack[r]{At least one\\classified}
+    & \shortstack[r]{All authors\\classified}
+    & \shortstack[r]{At least two authors\\classified} \\
+    \noalign{\vskip 2pt}
+    \hline
+    \noalign{\vskip 2pt}
+    Gender (nomquamgender)         & 67.03\% & 87.82\% & 45.67\% & 75.51\% \\
+    Ethnicity (Ethnicolr)          &         &         &         &         \\
+    \quad Top label                & 90.22\% & 95.49\% & 81.98\% & 92.76\% \\
+    \quad Singleton prediction set &  8.10\% & 17.91\% &  1.04\% & 10.31\% \\
+    \noalign{\vskip 2pt}
+    \hline
+  \end{tabular*}
+  \par\smallskip
+  \begin{minipage}{\linewidth}
+    \footnotesize
+    Denominators are 301,579,295 author positions, 69,851,862 papers
+    (including 481,404 with empty bylines), and 56,986,082 multi-author papers.
+    At least two classified authors are needed to calculate the team-size-corrected
+    Blau index for those authors. The singleton rule requires exactly one label
+    in the Ethnicolr prediction set.
+  \end{minipage}
+\end{table}

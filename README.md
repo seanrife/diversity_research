@@ -14,6 +14,18 @@ make check
 
 The tests create their own small Parquet and CSV inputs and run the pipeline through minification. They need no research data or database connection.
 
+## Combine Parquet shards
+
+Run from the repository root with the directory of shards and a new output path.
+
+```sh
+poetry run python -B -m diversity_research.merge_parquet_parts \
+  output/ethnicolr/wikipedia-full-name-enriched \
+  output/ethnicolr/wikipedia-full-name-enriched.parquet
+```
+
+The command streams all direct `part-*.parquet` files in filename order, including `part-unresolved.parquet` when present. It retains rows and nested columns, requires matching schemas and writes a single Zstandard-compressed file. The source files and their audit stay in the input directory. The new file carries field metadata, while shard-specific file metadata stays with the source shards.
+
 ## Choose the result to reproduce
 
 | Result | Input bylines | How to reproduce |
